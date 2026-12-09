@@ -103,6 +103,7 @@ CREATE TABLE IF NOT EXISTS pedido_items (
   notas TEXT,
   estado TEXT NOT NULL DEFAULT 'pendiente' CHECK (estado IN ('pendiente','preparando','listo','anulado')),
   es_regalo INTEGER NOT NULL DEFAULT 0,
+  agregado INTEGER NOT NULL DEFAULT 0,      -- 1: se sumó después de enviar el pedido (cocina lo resalta)
   creado TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS ix_items_pedido ON pedido_items(pedido_id);
@@ -261,6 +262,10 @@ CREATE TABLE IF NOT EXISTS config (
 );
 `);
 
+/* ---- Actualizaciones de bases de datos creadas con versiones anteriores ---- */
+const tieneColumna = (tabla, col) => db.prepare(`PRAGMA table_info(${tabla})`).all().some((c) => c.name === col);
+if (!tieneColumna('pedido_items', 'agregado')) db.exec('ALTER TABLE pedido_items ADD COLUMN agregado INTEGER NOT NULL DEFAULT 0');
+
 export const CONFIG_DEFECTO = {
   nombre: 'CCALI REST',
   eslogan: 'Nuevas delicias que descubrir',
@@ -273,6 +278,7 @@ export const CONFIG_DEFECTO = {
   tolerancia_min: '10',
   delivery_activo: '1',
   reservas_activas: '1',
+  alerta_cocina_min: '15', // minutos de espera desde los que el ticket de cocina se pone en rojo
 };
 
 const insCfg = db.prepare('INSERT OR IGNORE INTO config (clave, valor) VALUES (?, ?)');

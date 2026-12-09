@@ -1,7 +1,7 @@
 import { Link, useNavigate } from 'react-router-dom';
 import { useSesion, useDatos } from '@ccali/shared/sesion.jsx';
 import { Boton, Cuadros, Marca } from '@ccali/shared/ui.jsx';
-import { INICIO_ROL } from '../../App.jsx';
+import { INICIO_ROL, irA } from '../../App.jsx';
 import { DIAS } from '@ccali/shared/api.js';
 import { mascota } from '@ccali/shared/marca.js';
 
@@ -27,7 +27,7 @@ export function CabeceraPublica() {
       <header className="cabecera" style={{ position: 'static' }}>
         <Link to="/" style={{ textDecoration: 'none' }}><Marca chico /></Link>
         {usuario
-          ? <button className="btn btn-secundario btn-mini" onClick={() => nav(INICIO_ROL[usuario.rol])}>Mi cuenta</button>
+          ? <button className="btn btn-secundario btn-mini" onClick={() => irA(nav, INICIO_ROL[usuario.rol])}>Mi cuenta</button>
           : <button className="btn btn-secundario btn-mini" onClick={() => nav('/login')}>Ingresar</button>}
       </header>
     </>

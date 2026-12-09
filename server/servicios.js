@@ -72,15 +72,16 @@ export function prepararItems(items) {
   });
 }
 
-export function insertarItems(pedidoId, items) {
+/** `agregado`: true cuando se suman a un pedido ya enviado (cocina los marca como AGREGADO) */
+export function insertarItems(pedidoId, items, { agregado = false } = {}) {
   const ins = db.prepare(
-    `INSERT INTO pedido_items (pedido_id, producto_id, nombre, variante, precio, cantidad, notas, estado, es_regalo, creado)
-     VALUES (?,?,?,?,?,?,?,?,?,?)`
+    `INSERT INTO pedido_items (pedido_id, producto_id, nombre, variante, precio, cantidad, notas, estado, es_regalo, agregado, creado)
+     VALUES (?,?,?,?,?,?,?,?,?,?,?)`
   );
   const t = ahora();
   for (const it of items) {
     ins.run(pedidoId, it.producto_id ?? null, it.nombre, it.variante ?? null, it.precio, it.cantidad, it.notas ?? null,
-      it.va_a_cocina === 0 ? 'listo' : 'pendiente', it.es_regalo ? 1 : 0, t);
+      it.va_a_cocina === 0 ? 'listo' : 'pendiente', it.es_regalo ? 1 : 0, agregado ? 1 : 0, t);
   }
 }
 

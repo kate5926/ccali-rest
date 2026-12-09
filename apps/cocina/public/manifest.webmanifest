@@ -1,0 +1,16 @@
+{
+  "name": "CCALI REST · Cocina",
+  "short_name": "Cocina",
+  "description": "Pantalla de cocina de CCALI REST",
+  "id": "/cocina/",
+  "start_url": "/cocina/",
+  "scope": "/cocina/",
+  "display": "fullscreen",
+  "orientation": "landscape",
+  "background_color": "#FBF5EA",
+  "theme_color": "#E11D2A",
+  "icons": [
+    { "src": "icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable" }
+  ]
+}

@@ -7,7 +7,7 @@ import { evaluarPromocion } from '../servicios.js';
 
 const r = Router();
 
-const CFG_PUBLICA = ['nombre', 'eslogan', 'telefono', 'direccion', 'horario', 'puntos_por_sol', 'costo_envio', 'delivery_activo', 'reservas_activas'];
+const CFG_PUBLICA = ['nombre', 'eslogan', 'telefono', 'direccion', 'horario', 'puntos_por_sol', 'costo_envio', 'delivery_activo', 'reservas_activas', 'alerta_cocina_min'];
 
 r.get('/config', (_req, res) => {
   const cfg = getConfig();

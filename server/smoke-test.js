@@ -37,11 +37,13 @@ async function api(metodo, ruta, token, body) {
 const login = async (usuario, password) => (await api('POST', '/auth/login', null, { usuario, password })).datos.token;
 
 async function esperar() {
-  for (let i = 0; i < 120; i++) { // hasta 30 s: la primera vez carga los datos de ejemplo
+  // Hasta 60 s: la primera vez carga los datos de ejemplo y en equipos lentos demora
+  const limite = Date.now() + 60000;
+  while (Date.now() < limite) {
     try { if ((await fetch(BASE + '/salud')).ok) return; } catch { /* aún no */ }
-    await new Promise((r) => setTimeout(r, 250));
+    await new Promise((r) => setTimeout(r, 300));
   }
-  await fallar('El servidor no arrancó (esperé 30 segundos)');
+  await fallar('El servidor no arrancó (esperé 60 segundos)');
 }
 
 try {
@@ -84,6 +86,10 @@ try {
   // Agregar otro plato a la misma mesa reabre la cuenta en cocina
   r = await api('POST', '/pedidos', mes, { tipo: 'mesa', mesa_id: mesa.id, items: [{ producto_id: hamb.id, cantidad: 1 }] });
   check(r.datos.id === pid && r.datos.estado === 'pendiente', 'Agregar a la mesa usa la misma cuenta');
+  const agregados = r.datos.items.filter((i) => i.agregado);
+  check(agregados.length === 1 && agregados[0].estado === 'pendiente' && !r.datos.items.find((i) => i.nombre === 'Agua').agregado,
+    'Lo que se suma a la cuenta llega a cocina marcado como AGREGADO');
+  check((await api('PATCH', `/pedidos/${pid}/cocina`, mes, { accion: 'listo' })).status === 403, 'Un mesero no puede marcar platos como listos');
   await api('PATCH', `/pedidos/${pid}/cocina`, coc, { accion: 'listo' });
 
   const ptsAntes = (await api('GET', '/mis-puntos', cli)).datos.puntos;
@@ -94,6 +100,20 @@ try {
   check(r.datos.estado === 'cerrado' && r.datos.total === 72 && r.datos.puntos_ganados > 0, `Cobro con cupón: total S/ ${r.datos.total}, ${r.datos.puntos_ganados} puntos`);
   const ptsDesp = (await api('GET', '/mis-puntos', cli)).datos.puntos;
   check(ptsDesp - ptsAntes === r.datos.puntos_ganados, 'Los puntos llegan al cliente');
+
+  // Cocina: configuración, agotados y permisos (bloque propio: no pisa `r`, que usa la encuesta)
+  {
+    let r;
+    check(Number((await api('GET', '/publico/config')).datos.alerta_cocina_min) === 15, 'Cocina recibe los minutos de alerta (15 por defecto)');
+    r = await api('PATCH', `/productos/${bebida.id}/disponible`, coc, { disponible: false });
+    check(r.status === 200, 'Cocina marca un producto como agotado');
+    check((await api('GET', '/publico/carta')).datos.flatMap((c) => c.productos).find((p) => p.id === bebida.id).disponible === 0, 'La carta muestra el producto agotado');
+    r = await api('POST', '/pedidos', mes, { tipo: 'recojo', cliente_nombre: 'Prueba', items: [{ producto_id: bebida.id, cantidad: 1 }] });
+    check(r.status === 409 && /agotado/.test(r.datos.error), 'No se puede pedir un producto agotado');
+    await api('PATCH', `/productos/${bebida.id}/disponible`, coc, { disponible: true });
+    check((await api('POST', `/pedidos/${pid}/cobrar`, coc, { metodo_pago: 'efectivo' })).status === 403, 'Cocina no puede cobrar');
+    check((await api('GET', '/usuarios', coc)).status === 403, 'Cocina no ve la lista de usuarios');
+  }
 
   // Encuesta
   r = await api('POST', `/publico/encuesta/${r.datos.codigo}`, null, { comida: 5, servicio: 4, rapidez: 4, recomendaria: true, comentario: 'Todo bien' });
@@ -113,6 +133,8 @@ try {
   const manana = new Date(Date.now() + 86400000).toISOString().slice(0, 10);
   r = await api('POST', '/reservas', cli, { fecha: manana, hora: '13:00', personas: 3, tipo: 'platos', items: [{ producto_id: criollo.id, cantidad: 3 }] });
   check(r.status === 201 && r.datos.items.length === 1, 'Cliente reserva platos para un día');
+  const enCocina = (await api('GET', `/reservas/cocina?fecha=${manana}`, coc)).datos;
+  check(enCocina.totales.some((t) => t.nombre.startsWith('Pollo a la Plancha') && t.cantidad >= 3), 'Cocina ve el total de platos reservados para mañana');
   r = await api('POST', `/reservas/${r.datos.id}/convertir`, mes, { mesa_id: mesas[0].id });
   check(r.status === 201 && r.datos.items[0].cantidad === 3, 'Reserva convertida en pedido de cocina');
 

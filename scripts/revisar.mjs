@@ -26,7 +26,12 @@ const CUENTAS = {
   delivery: ['delivery1', 'delivery123'], cliente: ['cliente@demo.com', 'cliente123'],
 };
 
-// [nombre de la captura, ruta, rol con sesión (o null), tamaño]
+const TABLET_VERTICAL = [800, 1280];
+const empezarCocina = (p) => p.getByRole('button', { name: /Empezar turno en cocina/ }).click();
+const tocar = (texto) => (p) => p.getByRole('button', { name: texto }).first().click();
+const luego = (...pasos) => async (p) => { for (const paso of pasos) { await paso(p); await p.waitForTimeout(400); } };
+
+// [nombre de la captura, ruta, rol con sesión (o null), tamaño, acciones antes de la captura]
 const PANTALLAS = [
   ['publico-inicio', '/', null, CELULAR],
   ['publico-carta', '/carta', null, CELULAR],
@@ -34,7 +39,17 @@ const PANTALLAS = [
   ['publico-login', '/login', null, CELULAR],
   ['publico-registro', '/registro', null, CELULAR],
   ['mesero', '/mesero', 'mesero', CELULAR],
-  ['cocina', '/cocina', 'cocinero', TABLET],
+  ['cocina-inicio', '/cocina/', 'cocinero', TABLET],
+  ['cocina-tablero', '/cocina/', 'cocinero', TABLET, empezarCocina],
+  ['cocina-resumen', '/cocina/', 'cocinero', TABLET, luego(empezarCocina, tocar(/Resumen/))],
+  ['cocina-agotados', '/cocina/', 'cocinero', TABLET, luego(empezarCocina, tocar(/Agotados/))],
+  ['cocina-reservas', '/cocina/', 'cocinero', TABLET, luego(empezarCocina, tocar(/Reservas/))],
+  ['cocina-asistencia', '/cocina/', 'cocinero', TABLET, luego(empezarCocina, tocar(/Asistencia/))],
+  ['cocina-vertical', '/cocina/', 'cocinero', TABLET_VERTICAL, empezarCocina],
+  ['cocina-laptop', '/cocina/', 'cocinero', LAPTOP, empezarCocina],
+  ['cocina-sin-sesion', '/cocina/', null, TABLET],
+  ['cocina-otro-rol', '/cocina/', 'mesero', TABLET],
+  ['cocina-admin', '/cocina/', 'admin', TABLET, empezarCocina],
   ['delivery', '/delivery', 'delivery', CELULAR],
   ['cliente', '/cliente', 'cliente', CELULAR],
   ['admin-panel', '/admin', 'admin', LAPTOP],
@@ -63,6 +78,35 @@ async function terminar(codigo) {
   process.exit(codigo);
 }
 
+/** Crea pedidos y reservas de ejemplo para que las pantallas tengan contenido */
+async function prepararDatos(sesiones) {
+  const api = async (metodo, ruta, rol, body) => {
+    const r = await fetch(`${BASE}/api${ruta}`, {
+      method: metodo,
+      headers: { 'content-type': 'application/json', authorization: `Bearer ${sesiones[rol].token}` },
+      body: body ? JSON.stringify(body) : undefined,
+    });
+    const d = await r.json();
+    if (!r.ok) throw new Error(`Preparando datos: ${metodo} ${ruta} → ${d.error}`);
+    return d;
+  };
+  const prods = (await (await fetch(`${BASE}/api/publico/carta`)).json()).flatMap((c) => c.productos);
+  const id = (nombre) => prods.find((p) => p.nombre === nombre).id;
+  const mesas = await api('GET', '/mesas', 'mesero');
+  const mesa = (n) => mesas.find((m) => m.numero === n).id;
+
+  const p1 = await api('POST', '/pedidos', 'mesero', { tipo: 'mesa', mesa_id: mesa(4), items: [
+    { producto_id: id('Extrema'), cantidad: 2, notas: 'sin ensalada' }, { producto_id: id('Pollo a la Plancha'), variante: '2', cantidad: 1 }, { producto_id: id('Agua'), cantidad: 2 }] });
+  await api('PATCH', `/pedidos/${p1.id}/cocina`, 'cocinero', { accion: 'empezar' });
+  await api('POST', '/pedidos', 'mesero', { tipo: 'mesa', mesa_id: mesa(4), items: [{ producto_id: id('Extrema'), cantidad: 1, notas: 'bien cocido' }] });
+  await api('POST', '/pedidos', 'mesero', { tipo: 'mesa', mesa_id: mesa(7), items: [{ producto_id: id('Extrema'), cantidad: 3 }, { producto_id: id('Agua'), cantidad: 1 }] });
+  const p3 = await api('POST', '/pedidos', 'cliente', { tipo: 'delivery', direccion: 'Calle Mercaderes 120, Cercado', referencia: 'Frente a la farmacia', items: [{ producto_id: id('Pollo a la Plancha'), cantidad: 2, notas: 'picante aparte' }] });
+  await api('PATCH', `/pedidos/${p3.id}/cocina`, 'cocinero', { accion: 'listo' });
+  await api('POST', '/pedidos', 'mesero', { tipo: 'recojo', cliente_nombre: 'Rosa', cliente_telefono: '987654321', items: [{ producto_id: id('Extrema'), cantidad: 1 }] });
+  const hoy = new Date().toLocaleDateString('en-CA', { timeZone: 'America/Lima' });
+  await api('POST', '/reservas', 'cliente', { fecha: hoy, hora: '20:00', personas: 8, tipo: 'platos', notas: 'Cumpleaños', items: [{ producto_id: id('Extrema'), cantidad: 8 }] });
+}
+
 async function abrirNavegador() {
   for (const channel of ['msedge', 'chrome', undefined]) {
     try { return await chromium.launch({ channel }); } catch { /* probar el siguiente */ }
@@ -71,11 +115,13 @@ async function abrirNavegador() {
 }
 
 try {
+  // Espera hasta 60 s: la primera vez carga los datos de ejemplo y en equipos lentos demora
   let listo = false;
-  for (let i = 0; i < 120 && !listo; i++) {
-    try { listo = (await fetch(`${BASE}/api/salud`)).ok; } catch { await new Promise((r) => setTimeout(r, 250)); }
+  const limite = Date.now() + 60000;
+  while (!listo && Date.now() < limite) {
+    try { listo = (await fetch(`${BASE}/api/salud`)).ok; } catch { await new Promise((r) => setTimeout(r, 300)); }
   }
-  if (!listo) throw new Error('El servidor no arrancó');
+  if (!listo) throw new Error('El servidor no arrancó (esperé 60 segundos)');
 
   const sesiones = {};
   for (const [rol, [usuario, password]] of Object.entries(CUENTAS)) {
@@ -87,7 +133,9 @@ try {
   navegador = await abrirNavegador();
   let conErrores = 0;
 
-  for (const [nombre, ruta, rol, [ancho, alto]] of lista) {
+  await prepararDatos(sesiones);
+
+  for (const [nombre, ruta, rol, [ancho, alto], acciones] of lista) {
     const ctx = await navegador.newContext({ viewport: { width: ancho, height: alto }, locale: 'es-PE', timezoneId: 'America/Lima' });
     if (rol) await ctx.addInitScript((s) => localStorage.setItem('ccali_sesion', s), JSON.stringify(sesiones[rol]));
     const pagina = await ctx.newPage();
@@ -98,6 +146,7 @@ try {
 
     await pagina.goto(BASE + ruta, { waitUntil: 'load' });
     await pagina.waitForTimeout(1500); // deja cargar datos y conectar el tiempo real
+    if (acciones) { await acciones(pagina); await pagina.waitForTimeout(1000); }
     const anchoPagina = await pagina.evaluate(() => document.documentElement.scrollWidth);
     if (anchoPagina > ancho + 1) errores.push(`la página se sale de la pantalla (${anchoPagina}px de ancho en una pantalla de ${ancho}px)`);
     await pagina.screenshot({ path: path.join(SALIDA, `${nombre}.png`), fullPage: true });

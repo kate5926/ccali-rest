@@ -87,7 +87,7 @@ r.post('/', requiere(), h(async (req, res) => {
       const abierto = db.prepare(`SELECT id FROM pedidos WHERE mesa_id = ? AND estado IN (${abiertos})`).get(mesa.id);
       if (abierto) {
         tx(() => {
-          insertarItems(abierto.id, prepararItems(b.items));
+          insertarItems(abierto.id, prepararItems(b.items), { agregado: true });
           recalcularEstado(abierto.id);
           recalcularTotales(abierto.id);
         })();
@@ -112,7 +112,7 @@ r.post('/:id/items', requiere('admin', 'mesero'), h(async (req, res) => {
   const p = obtener(req.params.id);
   if (!ESTADOS_ABIERTOS.includes(p.estado)) throw new HttpError(409, 'El pedido ya está cerrado');
   tx(() => {
-    insertarItems(p.id, prepararItems(req.body.items));
+    insertarItems(p.id, prepararItems(req.body.items), { agregado: true });
     recalcularEstado(p.id);
     recalcularTotales(p.id);
   })();

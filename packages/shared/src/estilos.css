@@ -309,6 +309,11 @@ table.tabla { width: 100%; border-collapse: collapse; font-size: 0.95rem; }
 .kds-item.hecho { opacity: 0.4; text-decoration: line-through; }
 .kds-item.agregado { background: var(--amarillo-claro); margin: 0 -14px; padding: 8px 14px; }
 .kds-acciones { padding: 10px 14px 14px; }
+.kds-cols.una { grid-template-columns: 1fr; max-width: 720px; margin: 0 auto; }
+.kds-agregado { display: inline-block; margin-top: 4px; padding: 2px 8px; border-radius: 6px; background: var(--amarillo); color: var(--tinta); font-size: .85rem; font-weight: 900; letter-spacing: .5px; }
+.kds-resumen { max-width: 900px; margin: 0 auto; padding: 14px; display: grid; gap: 10px; }
+.kds-resumen-fila { display: flex; gap: 16px; align-items: flex-start; background: var(--blanco); border-radius: 16px; box-shadow: var(--sombra); padding: 12px 16px; font-size: 1.3rem; }
+.kds-resumen-cant { font-family: var(--titulo); font-size: 3rem; line-height: 1; color: var(--rojo); min-width: 64px; text-align: center; }
 .kds-inicio { min-height: 100vh; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 18px; text-align: center; padding: 24px; }
 .kds-inicio img { height: 220px; }
 

@@ -1,7 +1,7 @@
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, Navigate, useNavigate, useSearchParams } from 'react-router-dom';
 import { useSesion, useDatos } from '@ccali/shared/sesion.jsx';
 import { Boton, Cuadros, Marca } from '@ccali/shared/ui.jsx';
-import { INICIO_ROL, irA } from '../../App.jsx';
+import { urlDeRol } from '@ccali/shared/apps.js';
 import { DIAS } from '@ccali/shared/api.js';
 import { mascota } from '@ccali/shared/marca.js';
 
@@ -12,7 +12,7 @@ export function PromoTarjeta({ p }) {
       <h4>{p.nombre}</h4>
       <p>{p.descripcion}</p>
       <p className="txt-chico" style={{ marginTop: 6, opacity: 0.85 }}>
-        {dias && `Válido: ${dias}. `}{p.monto_minimo > 0 && `Consumo mínimo S/ ${p.monto_minimo}. `}{p.canal !== 'todos' && `Solo ${p.canal}.`}
+        {dias && `Válido: ${dias}. `}{p.monto_minimo > 0 && `Consumo mínimo S/ ${Number(p.monto_minimo).toFixed(2)}. `}{p.canal !== 'todos' && `Solo ${p.canal}.`}
       </p>
     </div>
   );
@@ -21,13 +21,14 @@ export function PromoTarjeta({ p }) {
 export function CabeceraPublica() {
   const { usuario } = useSesion();
   const nav = useNavigate();
+  const miCuenta = () => (usuario.rol === 'cliente' ? nav('/cuenta') : location.assign(urlDeRol(usuario.rol)));
   return (
     <>
       <Cuadros />
       <header className="cabecera" style={{ position: 'static' }}>
         <Link to="/" style={{ textDecoration: 'none' }}><Marca chico /></Link>
         {usuario
-          ? <button className="btn btn-secundario btn-mini" onClick={() => irA(nav, INICIO_ROL[usuario.rol])}>Mi cuenta</button>
+          ? <button className="btn btn-secundario btn-mini" onClick={miCuenta}>{usuario.rol === 'cliente' ? 'Mi cuenta' : 'Ir a mi app'}</button>
           : <button className="btn btn-secundario btn-mini" onClick={() => nav('/login')}>Ingresar</button>}
       </header>
     </>
@@ -37,8 +38,12 @@ export function CabeceraPublica() {
 export default function Inicio() {
   const { config, usuario } = useSesion();
   const nav = useNavigate();
+  const [params] = useSearchParams();
   const { datos: promos } = useDatos('/publico/promociones');
   const tel = config.telefono || '';
+  const esCliente = usuario?.rol === 'cliente';
+  // El QR de la mesa puede apuntar a /?mesa=N: se abre la carta en modo mesa
+  if (params.get('mesa')) return <Navigate to={`/carta?mesa=${encodeURIComponent(params.get('mesa'))}`} replace />;
   return (
     <div>
       <CabeceraPublica />
@@ -49,13 +54,18 @@ export default function Inicio() {
           <span className="estallido">¡Pide<br />ya!</span>
           <img className="mascota" src={mascota} alt="Mascota de CCALI REST" />
         </div>
-        <h2 style={{ fontSize: '3rem', marginTop: 10 }}>Conoce el menú</h2>
         <div className="portada-botones">
           <Boton grande onClick={() => nav('/carta')}>📖 Ver la carta</Boton>
-          {config.delivery_activo === '1' && <Boton grande variante="secundario" onClick={() => nav(usuario?.rol === 'cliente' ? '/cliente' : '/login?volver=/cliente')}>🛵 Pedir delivery</Boton>}
-          {config.reservas_activas === '1' && <Boton grande variante="secundario" onClick={() => nav(usuario?.rol === 'cliente' ? '/cliente/reservas' : '/login?volver=/cliente/reservas')}>📅 Reservar</Boton>}
-          <Boton grande variante="secundario" onClick={() => nav(usuario?.rol === 'cliente' ? '/cliente/puntos' : '/registro')}>⭐ Mis puntos</Boton>
+          {config.delivery_activo === '1' && <Boton grande variante="secundario" onClick={() => nav(esCliente ? '/cuenta' : '/login?volver=/cuenta')}>🛵 Pedir delivery</Boton>}
+          {config.reservas_activas === '1' && <Boton grande variante="secundario" onClick={() => nav(esCliente ? '/cuenta/reservas' : '/login?volver=/cuenta/reservas')}>📅 Reservar</Boton>}
+          <Boton grande variante="secundario" onClick={() => nav(esCliente ? '/cuenta/puntos' : '/registro')}>⭐ Mis puntos</Boton>
         </div>
+        {tel && (
+          <div className="portada-botones mt">
+            <a className="btn btn-exito btn-grande" href={`tel:${tel}`}>📞 Llamar {tel}</a>
+            <a className="btn btn-secundario btn-grande" href={`https://wa.me/51${tel}`} target="_blank" rel="noreferrer">💬 Escribir por WhatsApp</a>
+          </div>
+        )}
         {promos?.length > 0 && (
           <div className="mt" style={{ textAlign: 'left' }}>
             <h3 className="centro">Promociones de hoy</h3>
@@ -64,8 +74,8 @@ export default function Inicio() {
         )}
         <div className="tarjeta mt">
           <p className="negrita" style={{ margin: 0 }}>🕒 {config.horario}</p>
-          {tel && <p style={{ margin: '6px 0 0' }}>📞 Pide a domicilio al <a href={`tel:${tel}`} className="negrita">{tel}</a> · <a href={`https://wa.me/51${tel}`} target="_blank" rel="noreferrer">WhatsApp</a></p>}
-          <p className="txt-gris txt-chico" style={{ margin: '6px 0 0' }}>Por cada S/ 1 de consumo acumulas {config.puntos_por_sol || 1} punto(s) para canjear premios.</p>
+          {config.direccion && <p style={{ margin: '6px 0 0' }}>📍 {config.direccion}</p>}
+          <p className="txt-gris txt-chico" style={{ margin: '6px 0 0' }}>Por cada S/ 1.00 de consumo acumulas {config.puntos_por_sol || 1} punto(s) para canjear premios.</p>
         </div>
         <p className="txt-chico txt-gris mt"><Link to="/login">Acceso del personal</Link></p>
       </section>

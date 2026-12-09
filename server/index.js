@@ -53,7 +53,6 @@ const dist = path.resolve(__dirname, '..', 'dist');
 const RUTAS_APPS = [
   ['mesero', '/mesero'], ['cocina', '/cocina'], ['delivery', '/delivery'], ['admin', '/admin'],
   ['cliente', '/'],
-  ['web-actual', '/'], // temporal: solo si todavía no existe la app cliente
 ];
 const servidas = new Set();
 for (const [nombre, ruta] of RUTAS_APPS) {

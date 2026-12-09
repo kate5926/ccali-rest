@@ -116,8 +116,10 @@ try {
   }
 
   // Encuesta
-  r = await api('POST', `/publico/encuesta/${r.datos.codigo}`, null, { comida: 5, servicio: 4, rapidez: 4, recomendaria: true, comentario: 'Todo bien' });
+  const cobrado = r.datos;
+  r = await api('POST', `/publico/encuesta/${cobrado.codigo}`, null, { comida: 5, servicio: 4, rapidez: 4, recomendaria: true, comentario: 'Todo bien' });
   check(r.status === 201, 'Encuesta registrada');
+  check((await api('POST', `/publico/encuesta/${cobrado.codigo}`, null, { comida: 4, servicio: 4, rapidez: 4 })).status === 409, 'Solo una encuesta por pedido');
 
   // Delivery del cliente
   r = await api('POST', '/pedidos', cli, { tipo: 'delivery', direccion: 'Av. Prueba 123', items: [{ producto_id: hamb.id, cantidad: 2 }] });
@@ -150,6 +152,45 @@ try {
     check((await api('GET', '/pedidos/mis-entregas', mes)).status === 403, 'Un mesero no ve el historial de entregas');
     const mesaPed = (await api('GET', '/pedidos/activos', adm)).datos.find((p) => p.tipo === 'mesa');
     if (mesaPed) check((await api('POST', `/pedidos/${mesaPed.id}/tomar`, del)).status === 409, 'Un repartidor no toma pedidos de mesa');
+  }
+
+  // Cliente: registro, cotización en el servidor, pedido con método de pago, cancelar, encuesta y privacidad
+  {
+    let r = await api('POST', '/auth/registro', null, { nombre: 'Ana Prueba', telefono: '98765', password: 'secreta1' });
+    check(r.status === 400 && /9 dígitos/.test(r.datos.error), 'El registro exige celular de 9 dígitos');
+    r = await api('POST', '/auth/registro', null, { nombre: 'Ana Prueba', telefono: '987650001', password: 'secreta1' });
+    check(r.status === 201 && r.datos.usuario.rol === 'cliente', 'Un cliente nuevo se registra');
+    const ana = r.datos.token;
+
+    const items = [{ producto_id: hamb.id, cantidad: 2 }];
+    let q = (await api('POST', '/pedidos/cotizar', ana, { tipo: 'delivery', items })).datos;
+    check(q.subtotal === 36 && q.costo_envio === 3 && q.total === 39 && q.puntos === 39, 'Cotización del servidor: S/ 36 + envío S/ 3, gana 39 puntos');
+    check(!q.promociones.some((p) => p.codigo), 'Las promociones con cupón no aparecen sin escribirlo');
+    q = (await api('POST', '/pedidos/cotizar', ana, { tipo: 'delivery', items, codigo_promo: 'bienvenido' })).datos;
+    check(q.cupon?.valido && q.promociones.some((p) => p.codigo === 'BIENVENIDO'), 'El cupón BIENVENIDO se valida en el servidor');
+    q = (await api('POST', '/pedidos/cotizar', ana, { tipo: 'delivery', items, codigo_promo: 'BIENVENIDO', promocion_id: q.cupon.promocion_id })).datos;
+    check(q.descuento === 5 && q.total === 34, 'Con el cupón: descuento S/ 5, total S/ 34');
+    const idBienvenido = q.promocion.id;
+    q = (await api('POST', '/pedidos/cotizar', ana, { tipo: 'delivery', items, codigo_promo: 'NOEXISTE' })).datos;
+    check(q.cupon && !q.cupon.valido, 'Un cupón que no existe se rechaza con un mensaje claro');
+
+    r = await api('POST', '/pedidos', ana, { tipo: 'delivery', direccion: 'Calle Prueba 1', items, metodo_pago: 'bitcoin' });
+    check(r.status === 400, 'Solo se acepta efectivo, Yape, Plin o tarjeta');
+    r = await api('POST', '/pedidos', ana, { tipo: 'delivery', direccion: '', items, metodo_pago: 'yape' });
+    check(r.status === 400 && /dirección/.test(r.datos.error), 'Delivery sin dirección: "Escribe la dirección de entrega"');
+    r = await api('POST', '/pedidos', ana, { tipo: 'delivery', direccion: 'Calle Prueba 1', referencia: 'Puerta azul', items, metodo_pago: 'yape', promocion_id: idBienvenido, codigo_promo: 'BIENVENIDO' });
+    check(r.status === 201 && r.datos.metodo_pago === 'yape' && r.datos.total === 34, 'Pedido delivery con Yape y cupón: S/ 34');
+    const pa = r.datos;
+    check((await api('GET', `/pedidos/${pa.id}`, cli)).status === 403, 'Un cliente no ve el pedido de otro');
+    check((await api('POST', `/pedidos/${pa.id}/cancelar`, cli)).status === 403, 'Un cliente no cancela el pedido de otro');
+    check((await api('POST', `/publico/encuesta/${pa.codigo}`, null, { comida: 5, servicio: 5, rapidez: 5 })).status === 409, 'No se califica un pedido que no se entregó');
+    r = await api('POST', `/pedidos/${pa.id}/cancelar`, ana);
+    check(r.datos.estado === 'cancelado', 'El cliente cancela su pedido si cocina no empezó');
+
+    r = await api('POST', '/pedidos', ana, { tipo: 'recojo', items });
+    await api('PATCH', `/pedidos/${r.datos.id}/cocina`, coc, { accion: 'empezar' });
+    check((await api('POST', `/pedidos/${r.datos.id}/cancelar`, ana)).status === 403, 'Ya no puede cancelar cuando cocina empezó');
+    check((await api('GET', '/pedidos/mios', ana)).datos.length === 2, 'Mis pedidos muestra solo los suyos');
   }
 
   // Reserva con platos

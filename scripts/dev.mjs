@@ -28,6 +28,6 @@ const { result } = concurrently(
   { killOthers: ['failure', 'success'], cwd: raiz }
 );
 
-const entrada = apps.includes('cliente') || apps.includes('web-actual') ? 5173 : APPS[apps[0]]?.puerto;
+const entrada = apps.includes('cliente') ? 5173 : APPS[apps[0]]?.puerto;
 console.log(`\n▶ Abre http://localhost:${entrada}  (la API corre en http://localhost:3000)\n`);
 result.catch(() => process.exit(1));

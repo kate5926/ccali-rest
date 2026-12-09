@@ -7,34 +7,60 @@ import { Boton, Modal, Campo, Cargando, Vacio, useAccion, useAviso, useConfirmar
 import { LayoutPersonal } from '@ccali/shared/componentes/Personal.jsx';
 import { SelectorCarta, ListaCarrito, useCarrito } from '@ccali/shared/componentes/Carta.jsx';
 import { ItemsPedido, Totales, Seguimiento, TituloPedido } from '@ccali/shared/componentes/Pedido.jsx';
-import { FormEncuesta } from '../publico/Encuesta.jsx';
-import { PromoTarjeta } from '../publico/Inicio.jsx';
+import { FormEncuesta } from './Encuesta.jsx';
+import { PromoTarjeta } from './Inicio.jsx';
 import { mascotaSaludo } from '@ccali/shared/marca.js';
 
 /* ------------------------------ Pedir ------------------------------ */
 
+const PAGOS = [['efectivo', '💵 Efectivo'], ['yape', '📱 Yape'], ['plin', '📱 Plin'], ['tarjeta', '💳 Tarjeta']];
+
 function Checkout({ carrito, onCerrar, onHecho }) {
   const { usuario, config } = useSesion();
-  const { datos: promos } = useDatos('/publico/promociones');
-  const [d, setD] = useState({ tipo: config.delivery_activo === '1' ? 'delivery' : 'recojo', direccion: usuario.direccion || '', referencia: '', telefono: usuario.telefono || '', notas: '' });
+  const [d, setD] = useState({ tipo: config.delivery_activo === '1' ? 'delivery' : 'recojo', direccion: usuario.direccion || '', referencia: '', telefono: usuario.telefono || '', notas: '', metodo_pago: 'efectivo' });
   const [promo, setPromo] = useState(null);
   const [codigo, setCodigo] = useState('');
+  const [cupon, setCupon] = useState(''); // código ya aplicado
+  const [cot, setCot] = useState(null);
+  const [errorCot, setErrorCot] = useState('');
+  const [aviso, setAviso] = useState('');
   const [ejecutar, ocupado] = useAccion();
-  const envio = d.tipo === 'delivery' ? Number(config.costo_envio) || 0 : 0;
-  const elegibles = (promos || []).filter((p) => p.canal !== 'mesa' && carrito.total >= p.monto_minimo && ['porcentaje', 'monto', 'regalo'].includes(p.tipo));
-  const p = elegibles.find((x) => x.id === promo);
-  const desc = p ? (p.tipo === 'porcentaje' ? carrito.total * p.valor / 100 : p.tipo === 'monto' ? Math.min(p.valor, carrito.total) : 0) : 0;
-  const set = (k) => (e) => setD({ ...d, [k]: e.target.value });
+  const set = (k) => (e) => setD({ ...d, [k]: k === 'telefono' ? e.target.value.replace(/\D/g, '').slice(0, 9) : e.target.value });
+  const firma = JSON.stringify(carrito.paraApi());
+
+  // El servidor calcula precios, envío, descuento y puntos
+  useEffect(() => {
+    let vivo = true;
+    if (!carrito.items.length) return;
+    api.post('/pedidos/cotizar', { tipo: d.tipo, items: carrito.paraApi(), promocion_id: promo || undefined, codigo_promo: cupon || undefined })
+      .then((q) => {
+        if (!vivo) return;
+        setCot(q); setErrorCot('');
+        if (promo && !q.promocion) setPromo(null);
+        if (q.cupon?.valido && !promo) setPromo(q.cupon.promocion_id);
+      })
+      .catch((e) => vivo && setErrorCot(e.message));
+    return () => { vivo = false; };
+  }, [d.tipo, firma, promo, cupon]); // eslint-disable-line
+
+  const faltan = () => {
+    if (d.tipo === 'delivery' && !d.direccion.trim()) return 'Escribe la dirección de entrega';
+    if (d.telefono.length !== 9) return 'Escribe tu celular de 9 dígitos para que podamos llamarte';
+    return '';
+  };
 
   const confirmar = async () => {
-    const r = await ejecutar(() => api.post('/pedidos', { ...d, items: carrito.paraApi(), promocion_id: promo || undefined, codigo_promo: codigo || undefined }), '¡Pedido recibido! Ya está en cocina 👨‍🍳');
+    const f = faltan();
+    if (f) { setAviso(f); return; }
+    setAviso('');
+    const r = await ejecutar(() => api.post('/pedidos', { ...d, items: carrito.paraApi(), promocion_id: promo || undefined, codigo_promo: cupon || undefined }), '¡Pedido recibido! Ya está en cocina 👨‍🍳');
     if (r) { carrito.vaciar(); onHecho(r); }
   };
 
   return (
     <Modal titulo="Confirmar pedido" onCerrar={onCerrar}
-      pie={<Boton variante="exito" grande bloque cargando={ocupado} disabled={!carrito.items.length || (d.tipo === 'delivery' && !d.direccion.trim())} onClick={confirmar}>
-        Confirmar · {soles(carrito.total + envio - desc)}
+      pie={<Boton variante="exito" grande bloque cargando={ocupado} disabled={!carrito.items.length || !cot} onClick={confirmar}>
+        {cot ? `Confirmar · ${soles(cot.total)}` : 'Calculando…'}
       </Boton>}>
       <ListaCarrito carrito={carrito} />
       <div className="opciones mt">
@@ -43,29 +69,45 @@ function Checkout({ carrito, onCerrar, onHecho }) {
       </div>
       <div className="mt">
         {d.tipo === 'delivery' && <>
-          <Campo label="Dirección de entrega" value={d.direccion} onChange={set('direccion')} placeholder="Calle, número, distrito" />
-          <Campo label="Referencia" value={d.referencia} onChange={set('referencia')} placeholder="Ej: frente al parque, puerta roja" />
+          <Campo label="Dirección de entrega" value={d.direccion} onChange={set('direccion')} placeholder="Calle, número, distrito" autoComplete="street-address" />
+          <Campo label="Referencia (opcional)" value={d.referencia} onChange={set('referencia')} placeholder="Ej: frente al parque, puerta roja" />
         </>}
-        <Campo label="Celular de contacto" inputMode="numeric" value={d.telefono} onChange={set('telefono')} />
+        <Campo label="Celular de contacto (9 dígitos)" inputMode="numeric" value={d.telefono} onChange={set('telefono')} autoComplete="tel" />
         <Campo label="Nota para el pedido (opcional)" value={d.notas} onChange={set('notas')} placeholder="Ej: tocar el timbre 2 veces" />
       </div>
-      {elegibles.length > 0 && (
+      <div className="tarjeta">
+        <h4>¿Cómo pagarás al recibir?</h4>
+        <div className="opciones">
+          {PAGOS.map(([v, t]) => <button key={v} className={`opcion ${d.metodo_pago === v ? 'activa' : ''}`} onClick={() => setD({ ...d, metodo_pago: v })}>{t}</button>)}
+        </div>
+      </div>
+      {cot?.promociones?.length > 0 && (
         <div className="tarjeta">
           <h4>🏷️ Usa una promoción</h4>
           <div className="opciones">
             <button className={`opcion ${!promo ? 'activa' : ''}`} onClick={() => setPromo(null)}>Ninguna</button>
-            {elegibles.map((x) => <button key={x.id} className={`opcion ${promo === x.id ? 'activa' : ''}`} onClick={() => setPromo(x.id)}>{x.nombre}</button>)}
+            {cot.promociones.map((x) => <button key={x.id} className={`opcion ${promo === x.id ? 'activa' : ''}`} onClick={() => setPromo(x.id)}>{x.nombre}</button>)}
           </div>
         </div>
       )}
-      <Campo label="Cupón (opcional)" value={codigo} onChange={(e) => setCodigo(e.target.value.toUpperCase())} ayuda="Si tienes un código de cupón, el cajero lo aplicará al pagar." />
-      <div className="mt">
-        <div className="fila-entre"><span>Productos</span><span>{soles(carrito.total)}</span></div>
-        {envio > 0 && <div className="fila-entre"><span>Envío</span><span>{soles(envio)}</span></div>}
-        {desc > 0 && <div className="fila-entre txt-verde negrita"><span>Descuento</span><span>− {soles(desc)}</span></div>}
-        <div className="ticket-total"><span>Total</span><span>{soles(carrito.total + envio - desc)}</span></div>
-        <p className="txt-gris txt-chico">Pagas al recibir: efectivo, Yape, Plin o tarjeta. Ganarás ~{Math.floor(carrito.total + envio - desc)} puntos.</p>
-      </div>
+      <Campo label="¿Tienes un cupón? (opcional)">
+        <div className="fila" style={{ flexWrap: 'nowrap' }}>
+          <input className="input" value={codigo} onChange={(e) => setCodigo(e.target.value.toUpperCase())} placeholder="Ej: BIENVENIDO" />
+          <Boton variante="secundario" disabled={!codigo.trim()} onClick={() => setCupon(codigo.trim())}>Aplicar</Boton>
+        </div>
+      </Campo>
+      {cot?.cupon && <p className={`negrita ${cot.cupon.valido ? 'txt-verde' : 'txt-rojo'}`} role="status">{cot.cupon.valido ? `✅ ${cot.cupon.mensaje || 'Cupón aplicado'}` : `❌ ${cot.cupon.mensaje}`}</p>}
+      {errorCot && <p className="txt-rojo negrita" role="alert">{errorCot}</p>}
+      {cot && (
+        <div className="mt">
+          <div className="fila-entre"><span>Productos</span><span>{soles(cot.subtotal)}</span></div>
+          {cot.costo_envio > 0 && <div className="fila-entre"><span>Envío</span><span>{soles(cot.costo_envio)}</span></div>}
+          {cot.descuento > 0 && <div className="fila-entre txt-verde negrita"><span>Descuento</span><span>− {soles(cot.descuento)}</span></div>}
+          <div className="ticket-total"><span>Total</span><span>{soles(cot.total)}</span></div>
+          <p className="txt-gris txt-chico">Pagas al recibir. Con este pedido ganas <b>{cot.puntos} puntos</b> ⭐</p>
+        </div>
+      )}
+      {aviso && <p className="txt-rojo negrita centro" role="alert">{aviso}</p>}
     </Modal>
   );
 }
@@ -105,6 +147,7 @@ function MisPedidos({ datos, recargar }) {
           <div className="fila-entre"><h4 style={{ margin: 0 }}><TituloPedido p={p} /></h4><span className="txt-gris txt-chico">{fechaCorta(p.creado)} {hora(p.creado)}</span></div>
           <Seguimiento p={p} />
           {p.estado === 'en_camino' && <p className="negrita txt-rojo">🛵 {p.repartidor_nombre || 'Tu repartidor'} va en camino</p>}
+          {p.estado === 'pendiente' && <p className="txt-gris txt-chico">Puedes cancelarlo mientras cocina no empiece a prepararlo.</p>}
           {p.estado === 'listo' && p.tipo === 'recojo' && <p className="negrita txt-verde">¡Tu pedido está listo para recoger!</p>}
           <details>
             <summary className="negrita" style={{ cursor: 'pointer' }}>{TIPO[p.tipo]} · {soles(p.total)}</summary>
@@ -112,10 +155,10 @@ function MisPedidos({ datos, recargar }) {
             <Totales p={p} />
           </details>
           <div className="fila mt">
-            {p.estado === 'pendiente' && <Boton variante="peligro" className="btn-mini" onClick={async () => {
-              if (await confirmar('¿Cancelar tu pedido?', { ok: 'Cancelar pedido', peligro: true })) ejecutar(() => api.post(`/pedidos/${p.id}/cancelar`), 'Pedido cancelado').then(recargar);
+            {p.estado === 'pendiente' && <Boton variante="peligro" onClick={async () => {
+              if (await confirmar('¿Seguro que quieres cancelar tu pedido?', { ok: 'Cancelar pedido', peligro: true })) ejecutar(() => api.post(`/pedidos/${p.id}/cancelar`), 'Pedido cancelado').then(recargar);
             }}>Cancelar</Boton>}
-            {p.estado === 'cerrado' && !p.encuestado && <Boton variante="secundario" className="btn-mini" onClick={() => setCalificar(p)}>⭐ Calificar</Boton>}
+            {p.estado === 'cerrado' && !p.encuestado && <Boton variante="secundario" onClick={() => setCalificar(p)}>⭐ Calificar</Boton>}
             {p.puntos_ganados > 0 && <Etiqueta color="verde">+{p.puntos_ganados} puntos</Etiqueta>}
           </div>
         </div>
@@ -181,14 +224,15 @@ function Reservas() {
   const confirmar = useConfirmar();
   useTiempoReal({ reserva: recargar }, recargar, 60);
   const color = { pendiente: 'amarillo', confirmada: 'verde', cancelada: 'rojo', completada: 'gris' };
+  const texto = { pendiente: '⏳ Esperando confirmación', confirmada: '✅ Confirmada', cancelada: '❌ Cancelada', completada: '🍽️ Atendida' };
   return (
     <div className="lista">
       <div className="fila-entre"><h2 style={{ margin: 0 }}>Mis reservas</h2><Boton onClick={() => setNueva(true)}>➕ Reservar</Boton></div>
       {!datos ? <Cargando /> : !datos.length ? <Vacio texto="No tienes reservas." /> : datos.map((r) => (
         <div key={r.id} className="tarjeta">
-          <div className="fila-entre"><h4 style={{ margin: 0 }}>📅 {fechaCorta(r.fecha)} · {r.hora}</h4><Etiqueta color={color[r.estado]}>{r.estado}</Etiqueta></div>
+          <div className="fila-entre"><h4 style={{ margin: 0 }}>📅 {fechaCorta(r.fecha)} · {r.hora}</h4><Etiqueta color={color[r.estado]}>{texto[r.estado] || r.estado}</Etiqueta></div>
           <div>{r.personas} personas{r.mesa_numero ? ` · Mesa ${r.mesa_numero}` : ''}</div>
-          {r.items.length > 0 && <div className="txt-chico mt" style={{ marginTop: 6 }}>{r.items.map((i) => `${i.cantidad}× ${i.nombre}`).join(', ')} — {soles(r.total_items)}</div>}
+          {r.items.length > 0 && <div className="txt-chico mt" style={{ marginTop: 6 }}>{r.items.map((i) => `${i.cantidad}× ${i.nombre}`).join(', ')} · {soles(r.total_items)}</div>}
           {r.notas && <div className="txt-gris txt-chico">{r.notas}</div>}
           {['pendiente', 'confirmada'].includes(r.estado) && r.fecha >= hoyISO() && (
             <Boton variante="peligro" className="btn-mini mt" onClick={async () => {
@@ -263,6 +307,7 @@ function Puntos() {
 
 function Perfil() {
   const { usuario, actualizar, salir } = useSesion();
+  const confirmar = useConfirmar();
   const nav = useNavigate();
   const [d, setD] = useState({ nombre: usuario.nombre, telefono: usuario.telefono || '', direccion: usuario.direccion || '', password: '' });
   const [ejecutar, ocupado] = useAccion();
@@ -275,7 +320,7 @@ function Perfil() {
       <Campo label="Dirección para delivery" value={d.direccion} onChange={set('direccion')} />
       <Campo label="Nueva contraseña (déjalo vacío para no cambiar)" type="password" value={d.password} onChange={set('password')} />
       <Boton bloque cargando={ocupado} onClick={() => ejecutar(() => api.put('/auth/yo', d), 'Datos guardados').then((u) => u && actualizar(u))}>Guardar</Boton>
-      <Boton variante="peligro" bloque className="mt" onClick={() => { salir(); nav('/'); }}>Cerrar sesión</Boton>
+      <Boton variante="peligro" bloque className="mt" onClick={async () => { if (await confirmar('¿Cerrar tu sesión?', { ok: 'Cerrar sesión' })) { salir(); nav('/'); } }}>Cerrar sesión</Boton>
     </div>
   );
 }
@@ -292,14 +337,15 @@ export default function Cliente() {
     pedido: (p) => {
       pedidos.recargar();
       if (p.estado === 'listo' && p.tipo === 'recojo') { sonar('listo'); avisar('¡Tu pedido está listo para recoger!', 'info', 8000); }
+      if (p.estado === 'cancelado') { sonar('aviso'); avisar(`Tu pedido #${p.codigo} fue cancelado`, 'error', 8000); }
       if (p.estado === 'en_camino') { sonar('listo'); avisar('🛵 ¡Tu pedido va en camino!', 'info', 8000); }
     },
   }, pedidos.recargar, 45);
   const activos = (pedidos.datos || []).filter((p) => !['cerrado', 'cancelado'].includes(p.estado)).length;
   const tabs = [['pedir', '🍔', 'Pedir'], ['pedidos', '🧾', 'Pedidos', activos || null], ['reservas', '📅', 'Reservas'], ['puntos', '⭐', 'Puntos'], ['perfil', '👤', 'Perfil']];
   return (
-    <LayoutPersonal tabs={tabs} tab={tab} onTab={(t) => nav(t === 'pedir' ? '/cliente' : `/cliente/${t}`)}>
-      {tab === 'pedir' && <Pedir onPedido={() => { pedidos.recargar(); nav('/cliente/pedidos'); }} />}
+    <LayoutPersonal tabs={tabs} tab={tab} onTab={(t) => nav(t === 'pedir' ? '/cuenta' : `/cuenta/${t}`)}>
+      {tab === 'pedir' && <Pedir onPedido={() => { pedidos.recargar(); nav('/cuenta/pedidos'); }} />}
       {tab === 'pedidos' && <MisPedidos datos={pedidos.datos} recargar={pedidos.recargar} />}
       {tab === 'reservas' && <Reservas />}
       {tab === 'puntos' && <Puntos />}

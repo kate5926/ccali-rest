@@ -8,20 +8,21 @@
     "node": ">=20"
   },
   "scripts": {
+    "build": "npm run build --workspaces --if-present",
     "dev": "node scripts/dev.mjs",
+    "dev:admin": "node scripts/dev.mjs admin",
     "dev:api": "node --watch server/index.js",
+    "dev:cliente": "node scripts/dev.mjs cliente",
     "dev:cocina": "node scripts/dev.mjs cocina",
     "dev:delivery": "node scripts/dev.mjs delivery",
     "dev:mesero": "node scripts/dev.mjs mesero",
-    "dev:web-actual": "node scripts/dev.mjs web-actual",
-    "build": "npm run build --workspaces --if-present",
-    "start": "node server/index.js",
-    "test": "node server/smoke-test.js",
+    "iconos": "node scripts/iconos.mjs",
+    "reset-admin": "node server/reset-admin.js",
+    "respaldo": "node server/respaldo.js",
     "revisar": "node scripts/revisar.mjs",
     "seed": "node server/seed.js --reset",
-    "respaldo": "node server/respaldo.js",
-    "reset-admin": "node server/reset-admin.js",
-    "iconos": "node scripts/iconos.mjs"
+    "start": "node server/index.js",
+    "test": "node server/smoke-test.js"
   },
   "dependencies": {
     "bcryptjs": "^2.4.3",

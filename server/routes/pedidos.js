@@ -3,7 +3,7 @@ import { db, getConfig, tx } from '../db.js';
 import { requiere, PERSONAL } from '../auth.js';
 import { h, HttpError, ahora, hoy } from '../util.js';
 import {
-  cargarPedido, cargarPedidos, crearPedido, notificarPedido, prepararItems, insertarItems,
+  cargarPedido, cargarPedidos, crearPedido, cotizarPedido, notificarPedido, prepararItems, insertarItems,
   recalcularEstado, recalcularTotales, promocionesAplicables, evaluarPromocion, moverPuntos,
   consumirInventario, ESTADOS_ABIERTOS,
 } from '../servicios.js';
@@ -49,7 +49,7 @@ r.get('/mios', requiere('cliente'), h(async (req, res) => {
 // Entregas del día del repartidor y lo cobrado por método de pago (para cuadrar con caja).
 // El admin ve las de todos los repartidores.
 r.get('/mis-entregas', requiere('delivery', 'admin'), h(async (req, res) => {
-  const fecha = /^d{4}-d{2}-d{2}$/.test(req.query.fecha || '') ? req.query.fecha : hoy();
+  const fecha = /^\d{4}-\d{2}-\d{2}$/.test(req.query.fecha || '') ? req.query.fecha : hoy();
   const cond = ["p.tipo = 'delivery'", "p.estado = 'cerrado'", 'date(p.cerrado_en) = ?'];
   const params = [fecha];
   if (req.usuario.rol === 'delivery') { cond.push('p.repartidor_id = ?'); params.push(req.usuario.id); }
@@ -77,6 +77,15 @@ r.get('/:id', requiere(), h(async (req, res) => {
 
 /* ------------------------------ Crear ------------------------------ */
 
+// El cliente ve el total, el descuento y los puntos antes de confirmar (calculados aquí, no en el celular)
+r.post('/cotizar', requiere(), h(async (req, res) => {
+  const b = req.body || {};
+  if (!['delivery', 'recojo', 'mesa'].includes(b.tipo)) throw new HttpError(400, 'Elige delivery o recojo en tienda');
+  res.json(cotizarPedido(b));
+}));
+
+const METODOS_AL_RECIBIR = ['efectivo', 'yape', 'plin', 'tarjeta'];
+
 r.post('/', requiere(), h(async (req, res) => {
   const u = req.usuario;
   const b = req.body || {};
@@ -88,6 +97,9 @@ r.post('/', requiere(), h(async (req, res) => {
     if (b.tipo === 'delivery' && cfg.delivery_activo !== '1') throw new HttpError(409, 'El delivery no está disponible ahora');
     if (b.tipo === 'delivery' && !b.direccion?.trim()) throw new HttpError(400, 'Escribe la dirección de entrega');
     const cli = db.prepare('SELECT * FROM usuarios WHERE id = ?').get(u.id);
+    const tel = String(b.telefono || cli.telefono || '').trim();
+    if (!/^\d{9}$/.test(tel)) throw new HttpError(400, 'Escribe tu celular de 9 dígitos para que podamos llamarte');
+    if (b.metodo_pago && !METODOS_AL_RECIBIR.includes(b.metodo_pago)) throw new HttpError(400, 'Elige cómo pagarás: efectivo, Yape, Plin o tarjeta');
     let promocionId = null;
     if (b.promocion_id) {
       const promo = db.prepare('SELECT * FROM promociones WHERE id = ?').get(b.promocion_id);
@@ -98,8 +110,8 @@ r.post('/', requiere(), h(async (req, res) => {
     }
     id = tx(() => crearPedido({
       tipo: b.tipo, cliente_id: u.id, cliente_nombre: cli.nombre,
-      cliente_telefono: b.telefono || cli.telefono, direccion: b.direccion || null,
-      referencia: b.referencia || null, notas: b.notas || null, promocion_id: promocionId,
+      cliente_telefono: tel, direccion: b.direccion || null,
+      referencia: b.referencia || null, notas: b.notas || null, promocion_id: promocionId, metodo_pago: b.metodo_pago || null,
     }, b.items, u))();
   } else if (['admin', 'mesero'].includes(u.rol)) {
     const tipo = b.tipo || 'mesa';

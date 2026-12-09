@@ -100,7 +100,7 @@ export default function Admin() {
     reserva: (r) => r.estado === 'pendiente' && avisar(`Nueva reserva de ${r.nombre} para el ${r.fecha}`, 'info'),
   }, null, 0);
 
-  const titulo = MENU.find((m) => m.length > 1 && m[0] === loc.pathname.split('/')[2])?.[2] || 'Panel';
+  const titulo = MENU.find((m) => m.length > 1 && m[0] === loc.pathname.split('/')[1])?.[2] || 'Panel';
 
   return (
     <div className="admin">
@@ -110,12 +110,13 @@ export default function Admin() {
         <nav onClick={() => setAbierto(false)}>
           {MENU.map((m) => (m.length === 1
             ? <div key={m[0]} className="sep">{m[0]}</div>
-            : <NavLink key={m[0]} to={m[0] ? `/admin/${m[0]}` : '/admin'} end><span>{m[1]}</span>{m[2]}</NavLink>))}
+            : <NavLink key={m[0]} to={m[0] ? `/${m[0]}` : '/'} end><span>{m[1]}</span>{m[2]}</NavLink>))}
           <div className="sep">Pantallas</div>
           <a href="/mesero/" target="_blank" rel="noreferrer">📱 App mesero ↗</a>
           <a href="/cocina/" target="_blank" rel="noreferrer">👨‍🍳 Pantalla cocina ↗</a>
           <a href="/delivery/" target="_blank" rel="noreferrer">🛵 App delivery ↗</a>
           <a href="/carta" target="_blank" rel="noreferrer">📖 Carta pública ↗</a>
+          <a href="/" target="_blank" rel="noreferrer">🌐 Web de clientes ↗</a>
         </nav>
       </aside>
       <div className="admin-cuerpo">
@@ -127,7 +128,7 @@ export default function Admin() {
           <div className="fila">
             <span className="oculto-movil" style={{ background: 'var(--rojo)', borderRadius: 999 }}><IndicadorConexion /></span>
             <span className="oculto-movil negrita">{usuario.nombre}</span>
-            <button className="btn btn-suave btn-mini" onClick={async () => { if (await confirmar('¿Cerrar sesión?')) { salir(); nav('/login'); } }}>Salir</button>
+            <button className="btn btn-suave btn-mini" onClick={async () => { if (await confirmar('¿Cerrar sesión?')) salir(); }}>Salir</button>
           </div>
         </div>
         <div className="admin-pagina">

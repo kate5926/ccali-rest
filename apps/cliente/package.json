@@ -1,7 +1,7 @@
 {
-  "name": "@ccali/web-actual",
+  "name": "@ccali/cliente",
   "version": "1.0.0",
-  "description": "Web actual con todos los roles (temporal mientras se separan las apps)",
+  "description": "CCALI REST — web y app de clientes (carta, delivery, reservas y puntos)",
   "type": "module",
   "private": true,
   "scripts": {

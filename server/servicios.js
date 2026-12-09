@@ -134,12 +134,12 @@ export function crearPedido(datos, items, usuario) {
   const r = db
     .prepare(
       `INSERT INTO pedidos (codigo, tipo, mesa_id, mesero_id, cliente_id, reserva_id, cliente_nombre, cliente_telefono,
-        direccion, referencia, notas, costo_envio, promocion_id, creado, actualizado)
-       VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`
+        direccion, referencia, notas, costo_envio, promocion_id, metodo_pago, creado, actualizado)
+       VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`
     )
     .run(cod, datos.tipo, datos.mesa_id ?? null, datos.mesero_id ?? null, datos.cliente_id ?? null, datos.reserva_id ?? null,
       datos.cliente_nombre ?? null, datos.cliente_telefono ?? null, datos.direccion ?? null, datos.referencia ?? null,
-      datos.notas ?? null, envio, datos.promocion_id ?? null, t, t);
+      datos.notas ?? null, envio, datos.promocion_id ?? null, datos.metodo_pago ?? null, t, t);
   const id = r.lastInsertRowid;
   insertarItems(id, listos);
   recalcularEstado(id);
@@ -176,6 +176,43 @@ export function promocionesAplicables(pedido, cod) {
     .prepare('SELECT * FROM promociones WHERE activa = 1 ORDER BY id DESC')
     .all()
     .map((pr) => ({ ...pr, ...evaluarPromocion(pr, pedido, { codigo: cod }) }));
+}
+
+/**
+ * Cotiza un pedido del cliente antes de enviarlo: subtotal, envío, promociones que
+ * aplican, descuento, total y puntos que ganará. Todo lo calcula el servidor.
+ */
+export function cotizarPedido({ tipo, items, promocion_id, codigo_promo }) {
+  const cfg = getConfig();
+  const listos = prepararItems(items);
+  const subtotal = redondear(listos.reduce((s, i) => s + i.precio * i.cantidad, 0));
+  const costo_envio = tipo === 'delivery' ? Number(cfg.costo_envio) || 0 : 0;
+  const base = { tipo, subtotal };
+  const cod = (codigo_promo || '').trim().toUpperCase();
+  const todas = db.prepare('SELECT * FROM promociones WHERE activa = 1 ORDER BY id').all();
+  // Las que piden cupón solo aparecen si el cliente escribió ese cupón
+  const promociones = todas
+    .filter((p) => !p.codigo || p.codigo.toUpperCase() === cod)
+    .map((p) => ({ id: p.id, nombre: p.nombre, descripcion: p.descripcion, tipo: p.tipo, valor: p.valor, regalo: p.regalo, codigo: p.codigo, ...evaluarPromocion(p, base, { codigo: cod }) }));
+  let cupon = null;
+  if (cod) {
+    const conCodigo = todas.find((p) => p.codigo && p.codigo.toUpperCase() === cod);
+    const ev = conCodigo && promociones.find((p) => p.id === conCodigo.id);
+    cupon = !conCodigo ? { valido: false, mensaje: `El cupón ${cod} no existe. Revisa que esté bien escrito.` }
+      : ev.aplica ? { valido: true, mensaje: `Cupón ${cod} aplicado`, promocion_id: conCodigo.id }
+        : { valido: false, mensaje: `El cupón ${cod} no aplica: ${ev.motivo}` };
+  }
+  const elegida = promocion_id ? promociones.find((p) => p.id === Number(promocion_id) && p.aplica) : null;
+  const descuento = elegida?.descuento || 0;
+  const total = redondear(Math.max(0, subtotal + costo_envio - descuento));
+  const mult = elegida?.tipo === 'puntos_extra' ? Math.max(1, elegida.valor) : 1;
+  return {
+    subtotal, costo_envio, descuento, total,
+    puntos: Math.floor(total * (Number(cfg.puntos_por_sol) || 0) * mult),
+    promocion: elegida || null,
+    promociones: promociones.filter((p) => p.aplica),
+    cupon,
+  };
 }
 
 /* ---------------------------- Puntos ---------------------------- */

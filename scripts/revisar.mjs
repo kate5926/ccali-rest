@@ -68,11 +68,29 @@ const PANTALLAS = [
   ['delivery-asistencia', '/delivery/', 'delivery', CELULAR, tocar(/Asistencia/)],
   ['delivery-sin-sesion', '/delivery/', null, CELULAR],
   ['delivery-otro-rol', '/delivery/', 'cliente', CELULAR],
-  ['cliente', '/cliente', 'cliente', CELULAR],
-  ['admin-panel', '/admin', 'admin', LAPTOP],
+  ['publico-inicio-mesa', '/?mesa=5', null, CELULAR],
+  ['publico-carta-buscar', '/carta', null, CELULAR, async (p) => { await p.getByLabel('Buscar en la carta').fill('pollo'); }],
+  ['publico-llamar', '/carta?mesa=5', null, CELULAR, tocar(/Llamar al mesero/)],
+  ['publico-llamado-enviado', '/carta?mesa=5', null, CELULAR, luego(tocar(/Llamar al mesero/), tocar(/Pedir la cuenta/))],
+  ['publico-encuesta-no-existe', '/encuesta/NOEXISTE', null, CELULAR],
+  ['cliente-pedir', '/cuenta', 'cliente', CELULAR],
+  ['cliente-carrito', '/cuenta', 'cliente', CELULAR, luego(tocar(/Extrema/), tocar(/^Agregar/), tocar(/Agua/))],
+  ['cliente-checkout', '/cuenta', 'cliente', CELULAR, luego(tocar(/Extrema/), tocar(/^Agregar/), tocar(/Ver pedido/))],
+  ['cliente-cupon', '/cuenta', 'cliente', CELULAR, luego(tocar(/Extrema/), tocar(/^Agregar/), tocar(/Ver pedido/), async (p) => { await p.getByPlaceholder('Ej: BIENVENIDO').fill('NOEXISTE'); }, tocar('Aplicar'))],
+  ['cliente-pedidos', '/cuenta/pedidos', 'cliente', CELULAR],
+  ['cliente-reservas', '/cuenta/reservas', 'cliente', CELULAR],
+  ['cliente-reserva-nueva', '/cuenta/reservas', 'cliente', CELULAR, tocar(/Reservar/)],
+  ['cliente-puntos', '/cuenta/puntos', 'cliente', CELULAR],
+  ['cliente-perfil', '/cuenta/perfil', 'cliente', CELULAR],
+  ['cliente-enlace-antiguo', '/cliente/puntos', 'cliente', CELULAR],
+  ['cliente-sin-sesion', '/cuenta', null, CELULAR],
+  ['cliente-otro-rol', '/cuenta', 'mesero', CELULAR],
+  ['admin-sin-sesion', '/admin/', null, LAPTOP],
+  ['admin-otro-rol', '/admin/', 'mesero', CELULAR],
+  ['admin-panel', '/admin/', 'admin', LAPTOP],
   ...['pedidos', 'mesas', 'reservas', 'carta', 'logistica', 'finanzas', 'promociones', 'fidelizacion', 'encuestas', 'asistencia', 'usuarios', 'config']
     .map((m) => [`admin-${m}`, `/admin/${m}`, 'admin', LAPTOP]),
-  ['admin-celular', '/admin', 'admin', CELULAR],
+  ['admin-celular', '/admin/', 'admin', CELULAR],
 ];
 
 const filtro = process.argv[2];
@@ -169,9 +187,11 @@ try {
     if (rol) await ctx.addInitScript((s) => localStorage.setItem('ccali_sesion', s), JSON.stringify(sesiones[rol]));
     const pagina = await ctx.newPage();
     const errores = [];
-    pagina.on('console', (m) => { if (m.type() === 'error') errores.push(`consola: ${m.text()}`); });
+    // Un 404 de un código inventado (NOEXISTE) es lo esperado: se comprueba que la pantalla lo explique
+    const esperado = (t) => /NOEXISTE|status of 404/.test(t) && ruta.includes('NOEXISTE');
+    pagina.on('console', (m) => { if (m.type() === 'error' && !esperado(m.text())) errores.push(`consola: ${m.text()}`); });
     pagina.on('pageerror', (e) => errores.push(`error: ${e.message}`));
-    pagina.on('response', (r) => { if (r.status() >= 400) errores.push(`HTTP ${r.status()} ${r.url().replace(BASE, '')}`); });
+    pagina.on('response', (r) => { if (r.status() >= 400 && !esperado(r.url())) errores.push(`HTTP ${r.status()} ${r.url().replace(BASE, '')}`); });
 
     await pagina.goto(BASE + ruta, { waitUntil: 'load' });
     await pagina.waitForTimeout(1500); // deja cargar datos y conectar el tiempo real

@@ -276,6 +276,8 @@ table.tabla { width: 100%; border-collapse: collapse; font-size: 0.95rem; }
 }
 .mesa-num { font-family: var(--titulo); font-size: 2.6rem; line-height: 1; }
 .mesa-info { font-size: 0.8rem; font-weight: 800; text-align: center; }
+.mesa-borrador { display: inline-block; margin-top: 4px; padding: 1px 6px; border-radius: 6px; background: var(--amarillo); color: var(--tinta); }
+.zona-titulo { margin: 14px 0 8px; font-size: 1.5rem; }
 .mesa.libre { border-color: #b9e6c9; } .mesa.libre .mesa-num { color: var(--verde); }
 .mesa.ocupada { border-color: var(--rojo); background: var(--rojo-claro); } .mesa.ocupada .mesa-num { color: var(--rojo); }
 .mesa.lista { border-color: var(--verde); background: var(--verde-claro); animation: late 1.2s infinite; }

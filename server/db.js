@@ -233,6 +233,17 @@ CREATE TABLE IF NOT EXISTS movimientos_puntos (
   fecha TEXT NOT NULL
 );
 
+-- "Llamar al mesero" desde la carta QR: quedan pendientes hasta que un mesero los atiende
+CREATE TABLE IF NOT EXISTS llamados (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  mesa_id INTEGER NOT NULL REFERENCES mesas(id),
+  motivo TEXT NOT NULL,
+  creado TEXT NOT NULL,
+  atendido_por INTEGER REFERENCES usuarios(id),
+  atendido_en TEXT
+);
+CREATE INDEX IF NOT EXISTS ix_llamados_pend ON llamados(atendido_en);
+
 CREATE TABLE IF NOT EXISTS encuestas (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   pedido_id INTEGER NOT NULL UNIQUE REFERENCES pedidos(id),

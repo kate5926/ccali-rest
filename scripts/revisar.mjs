@@ -38,7 +38,18 @@ const PANTALLAS = [
   ['publico-carta-mesa', '/carta?mesa=5', null, CELULAR],
   ['publico-login', '/login', null, CELULAR],
   ['publico-registro', '/registro', null, CELULAR],
-  ['mesero', '/mesero', 'mesero', CELULAR],
+  ['mesero-mesas', '/mesero/', 'mesero', CELULAR],
+  ['mesero-tomar', '/mesero/', 'mesero', CELULAR, luego(tocar('Mesa 1'), tocar(/Extrema/), tocar(/Agua/))],
+  ['mesero-revisar', '/mesero/', 'mesero', CELULAR, luego(tocar('Mesa 1'), tocar(/Extrema/), tocar(/Agua/), tocar(/Revisar y enviar/))],
+  ['mesero-tamano', '/mesero/', 'mesero', CELULAR, luego(tocar('Mesa 3'), tocar(/Pollo a la Plancha/))],
+  ['mesero-detalle', '/mesero/', 'mesero', CELULAR, luego(tocar('Mesa 4'))],
+  ['mesero-cobrar', '/mesero/', 'mesero', CELULAR, luego(tocar('Mesa 2'), tocar(/Cobrar/))],
+  ['mesero-listos', '/mesero/', 'mesero', CELULAR, tocar(/Listos/)],
+  ['mesero-llevar', '/mesero/', 'mesero', CELULAR, luego(tocar(/Llevar/), tocar(/Nuevo/))],
+  ['mesero-canjes', '/mesero/', 'mesero', CELULAR, tocar(/Canjes/)],
+  ['mesero-asistencia', '/mesero/', 'mesero', CELULAR, tocar(/Asistencia/)],
+  ['mesero-sin-sesion', '/mesero/', null, CELULAR],
+  ['mesero-otro-rol', '/mesero/', 'cocinero', CELULAR],
   ['cocina-inicio', '/cocina/', 'cocinero', TABLET],
   ['cocina-tablero', '/cocina/', 'cocinero', TABLET, empezarCocina],
   ['cocina-resumen', '/cocina/', 'cocinero', TABLET, luego(empezarCocina, tocar(/Resumen/))],
@@ -103,6 +114,11 @@ async function prepararDatos(sesiones) {
   const p3 = await api('POST', '/pedidos', 'cliente', { tipo: 'delivery', direccion: 'Calle Mercaderes 120, Cercado', referencia: 'Frente a la farmacia', items: [{ producto_id: id('Pollo a la Plancha'), cantidad: 2, notas: 'picante aparte' }] });
   await api('PATCH', `/pedidos/${p3.id}/cocina`, 'cocinero', { accion: 'listo' });
   await api('POST', '/pedidos', 'mesero', { tipo: 'recojo', cliente_nombre: 'Rosa', cliente_telefono: '987654321', items: [{ producto_id: id('Extrema'), cantidad: 1 }] });
+  // Mesa 2 solo con bebidas: queda "lista" (verde) para cobrar. Mesa 5 llama al mesero.
+  await api('POST', '/pedidos', 'mesero', { tipo: 'mesa', mesa_id: mesa(2), items: [{ producto_id: id('Agua'), cantidad: 3 }] });
+  await fetch(`${BASE}/api/publico/mesas/5/llamar`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ motivo: 'Pedir la cuenta' }) });
+  const premios = await api('GET', '/recompensas', 'cliente');
+  try { await api('POST', '/canjes', 'cliente', { recompensa_id: premios.sort((a, b) => a.puntos - b.puntos)[0].id }); } catch { /* sin puntos suficientes */ }
   const hoy = new Date().toLocaleDateString('en-CA', { timeZone: 'America/Lima' });
   await api('POST', '/reservas', 'cliente', { fecha: hoy, hora: '20:00', personas: 8, tipo: 'platos', notas: 'Cumpleaños', items: [{ producto_id: id('Extrema'), cantidad: 8 }] });
 }
@@ -146,7 +162,12 @@ try {
 
     await pagina.goto(BASE + ruta, { waitUntil: 'load' });
     await pagina.waitForTimeout(1500); // deja cargar datos y conectar el tiempo real
-    if (acciones) { await acciones(pagina); await pagina.waitForTimeout(1000); }
+    if (acciones) {
+      // Si un paso falla (no aparece un botón), se anota como error de esa pantalla y se sigue con las demás
+      pagina.setDefaultTimeout(8000);
+      try { await acciones(pagina); } catch (e) { errores.push(`no se pudo completar el recorrido: ${e.message.split('\n')[0]}`); }
+      await pagina.waitForTimeout(1000);
+    }
     const anchoPagina = await pagina.evaluate(() => document.documentElement.scrollWidth);
     if (anchoPagina > ancho + 1) errores.push(`la página se sale de la pantalla (${anchoPagina}px de ancho en una pantalla de ${ancho}px)`);
     await pagina.screenshot({ path: path.join(SALIDA, `${nombre}.png`), fullPage: true });

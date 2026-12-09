@@ -31,16 +31,23 @@ r.get('/promociones', (_req, res) => {
     ({ id, nombre, descripcion, tipo, valor, regalo, monto_minimo, canal, dias })));
 });
 
-// Botón "Llamar al mesero" de la carta digital (QR en la mesa)
-const ultimoLlamado = new Map();
+// Botón "Llamar al mesero" de la carta digital (QR en la mesa).
+// El llamado queda pendiente hasta que un mesero lo atiende. El mismo motivo
+// de la misma mesa no se repite en menos de 30 segundos.
+const SEG_ENTRE_LLAMADOS = 30;
 r.post('/mesas/:numero/llamar', h(async (req, res) => {
   const mesa = db.prepare('SELECT * FROM mesas WHERE numero = ? AND activa = 1').get(req.params.numero);
-  if (!mesa) throw new HttpError(404, 'Mesa no encontrada');
-  const t = Date.now();
-  if (t - (ultimoLlamado.get(mesa.id) || 0) < 30000) return res.json({ ok: true, repetido: true });
-  ultimoLlamado.set(mesa.id, t);
-  emitir('rol:mesero', 'llamado_mesa', { mesa: mesa.numero, motivo: (req.body?.motivo || 'Atención').slice(0, 40), hora: ahora() });
-  emitir('rol:admin', 'llamado_mesa', { mesa: mesa.numero, motivo: (req.body?.motivo || 'Atención').slice(0, 40), hora: ahora() });
+  if (!mesa) throw new HttpError(404, 'No encontramos esa mesa. Pide ayuda al personal.');
+  const motivo = String(req.body?.motivo || 'Atención').trim().slice(0, 40) || 'Atención';
+  const ultimo = db.prepare('SELECT creado FROM llamados WHERE mesa_id = ? AND motivo = ? ORDER BY id DESC LIMIT 1').get(mesa.id, motivo);
+  if (ultimo && Date.now() - new Date(ultimo.creado.replace(' ', 'T')).getTime() < SEG_ENTRE_LLAMADOS * 1000) {
+    return res.json({ ok: true, repetido: true });
+  }
+  const t = ahora();
+  const id = db.prepare('INSERT INTO llamados (mesa_id, motivo, creado) VALUES (?,?,?)').run(mesa.id, motivo, t).lastInsertRowid;
+  const llamado = { id, mesa: mesa.numero, motivo, hora: t };
+  emitir(['rol:mesero'], 'llamado_mesa', llamado);
+  emitir(['rol:admin'], 'llamado_mesa', llamado);
   res.json({ ok: true });
 }));
 

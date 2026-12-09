@@ -11,6 +11,7 @@
     "dev": "node scripts/dev.mjs",
     "dev:api": "node --watch server/index.js",
     "dev:cocina": "node scripts/dev.mjs cocina",
+    "dev:mesero": "node scripts/dev.mjs mesero",
     "dev:web-actual": "node scripts/dev.mjs web-actual",
     "build": "npm run build --workspaces --if-present",
     "start": "node server/index.js",

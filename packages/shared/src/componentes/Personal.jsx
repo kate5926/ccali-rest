@@ -1,5 +1,4 @@
 // Layout para celulares del personal + asistencia
-import { useNavigate } from 'react-router-dom';
 import { api, hora, fechaCorta, ROL } from '../api.js';
 import { useSesion, useDatos } from '../sesion.jsx';
 import { Boton, Marca, IndicadorConexion, useAccion, useConfirmar, Cargando, Etiqueta } from '../ui.jsx';
@@ -8,8 +7,8 @@ import { mascotaSaludo } from '../marca.js';
 export function LayoutPersonal({ tabs, tab, onTab, children, sinNav, ancho }) {
   const { usuario, salir } = useSesion();
   const confirmar = useConfirmar();
-  const nav = useNavigate();
-  const cerrar = async () => { if (await confirmar('¿Cerrar sesión en este equipo?', { ok: 'Cerrar sesión' })) { salir(); nav('/login'); } };
+  // Al cerrar sesión, cada app muestra su propio ingreso (PuertaRol)
+  const cerrar = async () => { if (await confirmar('¿Cerrar sesión en este equipo?', { ok: 'Cerrar sesión' })) salir(); };
   return (
     <div className={sinNav ? 'sin-nav' : ''}>
       <header className="cabecera">
@@ -17,7 +16,7 @@ export function LayoutPersonal({ tabs, tab, onTab, children, sinNav, ancho }) {
         <div className="cabecera-der">
           <IndicadorConexion />
           <div className="cabecera-usuario oculto-movil">{usuario?.nombre}<small>{ROL[usuario?.rol]}</small></div>
-          {usuario?.rol === 'admin' && <button className="btn-icono" title="Volver al panel" onClick={() => nav('/admin')}>🏠</button>}
+          {usuario?.rol === 'admin' && <a className="btn-icono" title="Volver al panel" href="/admin/">🏠</a>}
           <button className="btn-icono" style={{ width: 'auto', padding: '0 12px', fontSize: '.9rem', fontWeight: 800 }} title="Cerrar sesión" onClick={cerrar}>Salir</button>
         </div>
       </header>

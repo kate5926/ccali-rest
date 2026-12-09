@@ -2,7 +2,7 @@
 import { Router } from 'express';
 import { db } from '../db.js';
 import { requiere, PERSONAL } from '../auth.js';
-import { h, HttpError, hoy } from '../util.js';
+import { h, HttpError, hoy, ahora } from '../util.js';
 import { emitir } from '../realtime.js';
 import { costoReceta, ESTADOS_ABIERTOS } from '../servicios.js';
 
@@ -128,6 +128,25 @@ r.put('/mesas/:id', requiere('admin'), h(async (req, res) => {
   db.prepare('UPDATE mesas SET numero = ?, capacidad = ?, zona = ?, activa = ? WHERE id = ?')
     .run(numero, capacidad, zona, activa ? 1 : 0, req.params.id);
   emitir('personal', 'mesas', {});
+  res.json({ ok: true });
+}));
+
+/* ------------------------------ Llamados de mesa ------------------------------ */
+
+// Llamados pendientes de hoy (los de días anteriores ya no importan)
+r.get('/llamados', requiere('admin', 'mesero'), (_req, res) => {
+  res.json(db.prepare(
+    `SELECT l.id, m.numero AS mesa, l.motivo, l.creado AS hora FROM llamados l JOIN mesas m ON m.id = l.mesa_id
+     WHERE l.atendido_en IS NULL AND date(l.creado) = ? ORDER BY l.id`
+  ).all(hoy()));
+});
+
+r.patch('/llamados/:id/atender', requiere('admin', 'mesero'), h(async (req, res) => {
+  const l = db.prepare('SELECT * FROM llamados WHERE id = ?').get(req.params.id);
+  if (!l) throw new HttpError(404, 'Llamado no encontrado');
+  if (!l.atendido_en) db.prepare('UPDATE llamados SET atendido_por = ?, atendido_en = ? WHERE id = ?').run(req.usuario.id, ahora(), l.id);
+  emitir(['rol:mesero'], 'llamado_atendido', { id: l.id, por: req.usuario.nombre });
+  emitir(['rol:admin'], 'llamado_atendido', { id: l.id, por: req.usuario.nombre });
   res.json({ ok: true });
 }));
 

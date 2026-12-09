@@ -71,7 +71,7 @@ export function Pedidos() {
   return (
     <>
       <Cab titulo="Pedidos y caja">
-        <a className="btn btn-primario" href="/mesero" target="_blank" rel="noreferrer">➕ Tomar pedido</a>
+        <a className="btn btn-primario" href="/mesero/" target="_blank" rel="noreferrer">➕ Tomar pedido</a>
       </Cab>
       <Tabs valor={tab} onCambio={setTab} opciones={[['curso', 'En curso', activos.datos?.length || null], ['historial', 'Historial']]} />
       {tab === 'curso' && (!activos.datos ? <Cargando /> : !activos.datos.length ? <Vacio texto="No hay pedidos en curso." /> : (

@@ -12,7 +12,8 @@ export function TituloPedido({ p }) {
   );
 }
 
-export function ItemsPedido({ items, onAnular }) {
+/** `puedeAnular(item)`: decide en qué platos se ofrece el botón Anular (por defecto, en todos) */
+export function ItemsPedido({ items, onAnular, puedeAnular = () => true }) {
   return (
     <div>
       {items.filter((i) => i.estado !== 'anulado').map((i) => (
@@ -29,7 +30,7 @@ export function ItemsPedido({ items, onAnular }) {
           </div>
           <div className="derecha">
             <div className="negrita">{soles(i.precio * i.cantidad)}</div>
-            {onAnular && !i.es_regalo && <button className="btn btn-peligro btn-mini mt" style={{ marginTop: 6 }} onClick={() => onAnular(i)}>Anular</button>}
+            {onAnular && !i.es_regalo && puedeAnular(i) && <button className="btn btn-peligro btn-mini mt" style={{ marginTop: 6 }} onClick={() => onAnular(i)}>Anular</button>}
           </div>
         </div>
       ))}

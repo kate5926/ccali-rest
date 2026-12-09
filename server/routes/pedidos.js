@@ -124,8 +124,8 @@ r.delete('/:id/items/:itemId', requiere('admin', 'mesero'), h(async (req, res) =
   const p = obtener(req.params.id);
   const it = p.items.find((i) => i.id === Number(req.params.itemId));
   if (!it) throw new HttpError(404, 'Producto no encontrado en el pedido');
-  if (req.usuario.rol !== 'admin' && it.estado !== 'pendiente' && it.estado !== 'listo')
-    throw new HttpError(409, 'Cocina ya está preparando este plato. Pide al administrador que lo anule.');
+  if (req.usuario.rol !== 'admin' && !(it.estado === 'pendiente' || (it.estado === 'listo' && !it.va_a_cocina)))
+    throw new HttpError(409, 'Cocina ya empezó este plato. Pide al administrador que lo anule.');
   tx(() => {
     db.prepare("UPDATE pedido_items SET estado = 'anulado' WHERE id = ?").run(it.id);
     recalcularEstado(p.id);
@@ -260,7 +260,7 @@ r.post('/:id/cancelar', requiere(), h(async (req, res) => {
   const p = obtener(req.params.id);
   const u = req.usuario;
   if (!ESTADOS_ABIERTOS.includes(p.estado)) throw new HttpError(409, 'El pedido ya no se puede cancelar');
-  const sinEmpezar = p.items.every((i) => ['pendiente', 'anulado'].includes(i.estado) || i.es_regalo);
+  const sinEmpezar = p.items.every((i) => ['pendiente', 'anulado'].includes(i.estado) || i.es_regalo || !i.va_a_cocina);
   const permitido =
     u.rol === 'admin' ||
     (u.rol === 'mesero' && sinEmpezar) ||

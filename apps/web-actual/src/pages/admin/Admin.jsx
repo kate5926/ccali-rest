@@ -112,7 +112,7 @@ export default function Admin() {
             ? <div key={m[0]} className="sep">{m[0]}</div>
             : <NavLink key={m[0]} to={m[0] ? `/admin/${m[0]}` : '/admin'} end><span>{m[1]}</span>{m[2]}</NavLink>))}
           <div className="sep">Pantallas</div>
-          <a href="/mesero" target="_blank" rel="noreferrer">📱 App mesero ↗</a>
+          <a href="/mesero/" target="_blank" rel="noreferrer">📱 App mesero ↗</a>
           <a href="/cocina/" target="_blank" rel="noreferrer">👨‍🍳 Pantalla cocina ↗</a>
           <a href="/delivery" target="_blank" rel="noreferrer">🛵 App delivery ↗</a>
           <a href="/carta" target="_blank" rel="noreferrer">📖 Carta pública ↗</a>

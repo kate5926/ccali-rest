@@ -147,6 +147,45 @@ try {
   r = await api('POST', '/asistencia/marcar', mes);
   check(r.datos.accion === 'entrada', 'Mesero marca entrada');
 
+  // Mesero: llamados de mesa, anular, cancelar y canjes (bloque propio)
+  {
+    let r = await api('POST', '/publico/mesas/5/llamar', null, { motivo: 'Pedir la cuenta' });
+    check(r.datos.ok && !r.datos.repetido, 'La mesa 5 llama al mesero');
+    r = await api('POST', '/publico/mesas/5/llamar', null, { motivo: 'Pedir la cuenta' });
+    check(r.datos.repetido, 'El mismo motivo no se repite en menos de 30 s');
+    await api('POST', '/publico/mesas/5/llamar', null, { motivo: 'Servilletas / cubiertos' });
+    let llamados = (await api('GET', '/llamados', mes)).datos;
+    check(llamados.filter((l) => l.mesa === 5).length === 2, 'El mesero ve los 2 llamados pendientes');
+    await api('PATCH', `/llamados/${llamados[0].id}/atender`, mes);
+    llamados = (await api('GET', '/llamados', mes)).datos;
+    check(llamados.length === 1, 'Al marcar "Atendido" el llamado sale de la lista');
+    check((await api('GET', '/llamados', cli)).status === 403, 'Un cliente no ve los llamados');
+
+    const m8 = mesas.find((m) => m.numero === 8);
+    r = await api('POST', '/pedidos', mes, { tipo: 'mesa', mesa_id: m8.id, items: [{ producto_id: hamb.id, cantidad: 1 }, { producto_id: bebida.id, cantidad: 1 }] });
+    const p8 = r.datos;
+    const agua = p8.items.find((i) => i.nombre === 'Agua');
+    const plato = p8.items.find((i) => i.nombre === 'Extrema');
+    await api('PATCH', `/pedidos/${p8.id}/cocina`, coc, { accion: 'empezar' });
+    check((await api('DELETE', `/pedidos/${p8.id}/items/${plato.id}`, mes)).status === 409, 'El mesero no puede anular un plato que cocina ya empezó');
+    check((await api('DELETE', `/pedidos/${p8.id}/items/${agua.id}`, mes)).status === 200, 'El mesero sí puede anular una bebida');
+    check((await api('POST', `/pedidos/${p8.id}/cancelar`, mes)).status === 403, 'No se cancela un pedido que cocina ya empezó');
+
+    const m9 = mesas.find((m) => m.numero === 9);
+    r = await api('POST', '/pedidos', mes, { tipo: 'mesa', mesa_id: m9.id, items: [{ producto_id: hamb.id, cantidad: 1 }, { producto_id: bebida.id, cantidad: 2 }] });
+    r = await api('POST', `/pedidos/${r.datos.id}/cancelar`, mes, { motivo: 'Cliente se retiró' });
+    check(r.status === 200 && r.datos.estado === 'cancelado', 'Se cancela un pedido con bebidas si cocina no empezó');
+
+    const canje = (await api('GET', '/canjes', cli)).datos.find((c) => c.estado === 'pendiente');
+    const buscado = (await api('GET', `/canjes?codigo=${canje.codigo.toLowerCase()}`, mes)).datos;
+    check(buscado.length === 1 && buscado[0].id === canje.id, 'El mesero encuentra un canje por su código');
+    check((await api('PATCH', `/canjes/${canje.id}`, mes, { estado: 'entregado' })).status === 200, 'El mesero entrega el premio');
+    check((await api('PATCH', `/canjes/${canje.id}`, mes, { estado: 'entregado' })).status === 409, 'Un canje no se entrega dos veces');
+    r = await api('POST', '/asistencia/marcar', mes);
+    check(r.datos.accion === 'salida', 'Mesero marca salida');
+    check((await api('POST', '/asistencia/marcar', mes)).status === 409, 'Solo una entrada y una salida por día');
+  }
+
   // Reportes
   check((await api('GET', '/reportes/dashboard', adm)).status === 200, 'Dashboard');
   const fin = (await api('GET', '/reportes/finanzas', adm)).datos;

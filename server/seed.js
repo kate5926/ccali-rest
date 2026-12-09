@@ -150,7 +150,7 @@ const CLIENTES = [
 ];
 
 function limpiar() {
-  const tablas = ['encuestas', 'canjes', 'movimientos_puntos', 'recompensas', 'pedido_items', 'pedidos', 'reserva_items', 'reservas',
+  const tablas = ['llamados', 'encuestas', 'canjes', 'movimientos_puntos', 'recompensas', 'pedido_items', 'pedidos', 'reserva_items', 'reservas',
     'recetas', 'movimientos', 'insumos', 'proveedores', 'gastos', 'promociones', 'asistencias', 'productos', 'categorias', 'mesas', 'usuarios', 'config'];
   db.pragma('foreign_keys = OFF');
   for (const t of tablas) db.exec(`DELETE FROM ${t}; DELETE FROM sqlite_sequence WHERE name = '${t}';`);

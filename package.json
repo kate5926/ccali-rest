@@ -1,0 +1,38 @@
+{
+  "name": "ccali-rest",
+  "version": "1.0.0",
+  "description": "Sistema de gestión y logística para restaurantes — CCALI REST",
+  "type": "module",
+  "private": true,
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "dev": "concurrently -k -n API,WEB -c red,white \"node --watch server/index.js\" \"vite\"",
+    "build": "vite build",
+    "start": "node server/index.js",
+    "seed": "node server/seed.js --reset",
+    "test": "node server/smoke-test.js",
+    "respaldo": "node server/respaldo.js",
+    "reset-admin": "node server/reset-admin.js"
+  },
+  "dependencies": {
+    "@fontsource/bebas-neue": "^5.3.1",
+    "@fontsource/nunito": "^5.3.1",
+    "@vitejs/plugin-react": "^4.3.4",
+    "bcryptjs": "^2.4.3",
+    "better-sqlite3": "^11.8.1",
+    "express": "^4.21.2",
+    "jsonwebtoken": "^9.0.2",
+    "qrcode": "^1.5.4",
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1",
+    "react-router-dom": "^6.28.1",
+    "socket.io": "^4.8.1",
+    "socket.io-client": "^4.8.1",
+    "vite": "^5.4.11"
+  },
+  "devDependencies": {
+    "concurrently": "^9.1.2"
+  }
+}

@@ -1,0 +1,16 @@
+services:
+  ccali:
+    build:
+      context: .
+      args:
+        VITE_OCULTAR_DEMO: "0"   # pon "1" para ocultar las cuentas de prueba
+    container_name: ccali-rest
+    restart: unless-stopped
+    ports:
+      - "3000:3000"
+    environment:
+      - JWT_SECRET=${JWT_SECRET:-cambia-esta-clave-larga-y-secreta}
+      - TZ=America/Lima
+      - SEED_DEMO=${SEED_DEMO:-1}   # 0 = empezar sin ventas de ejemplo
+    volumes:
+      - ./data:/app/data           # aquí queda la base de datos (respáldala)

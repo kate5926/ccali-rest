@@ -1,0 +1,24 @@
+# Blueprint para Render (https://render.com) — ver docs/DESPLIEGUE.md
+services:
+  - type: web
+    name: ccali-rest
+    runtime: node
+    plan: starter            # el disco persistente necesita un plan de pago
+    buildCommand: npm ci && npm run build
+    startCommand: npm start
+    healthCheckPath: /api/salud
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
+      - key: TZ
+        value: America/Lima
+      - key: DATA_DIR
+        value: /var/data
+      - key: JWT_SECRET
+        generateValue: true
+      - key: SEED_DEMO
+        value: "1"
+    disk:
+      name: datos-ccali
+      mountPath: /var/data
+      sizeGB: 1

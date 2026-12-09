@@ -1,0 +1,17 @@
+{
+  "name": "@ccali/web-actual",
+  "version": "1.0.0",
+  "description": "Web actual con todos los roles (temporal mientras se separan las apps)",
+  "type": "module",
+  "private": true,
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build"
+  },
+  "dependencies": {
+    "@ccali/shared": "*",
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1",
+    "react-router-dom": "^6.28.1"
+  }
+}

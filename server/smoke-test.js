@@ -6,13 +6,24 @@ import os from 'node:os';
 import path from 'node:path';
 
 const PORT = 3911;
-const BASE = `http://localhost:${PORT}/api`;
+const BASE = `http://127.0.0.1:${PORT}/api`;
 const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ccali-test-'));
 const srv = spawn(process.execPath, ['server/index.js'], { env: { ...process.env, PORT: String(PORT), DATA_DIR: dataDir }, stdio: 'inherit' });
 
 let ok = 0;
-const fallar = (m) => { console.error('✘', m); srv.kill(); process.exit(1); };
-const check = (cond, m) => { if (!cond) fallar(m); ok++; console.log('✔', m); };
+// Cierra el servidor y espera a que termine antes de borrar la base temporal
+// (en Windows no se puede borrar un archivo que otro proceso tiene abierto).
+async function terminar(codigo) {
+  if (srv.exitCode === null) {
+    const salio = new Promise((r) => srv.once('exit', r));
+    srv.kill();
+    await salio;
+  }
+  try { fs.rmSync(dataDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }); } catch { /* se limpia sola */ }
+  process.exit(codigo);
+}
+const fallar = (m) => { console.error('✘', m); return terminar(1); };
+const check = (cond, m) => { if (!cond) throw Object.assign(new Error(m), { comprobacion: true }); ok++; console.log('✔', m); };
 
 async function api(metodo, ruta, token, body) {
   const r = await fetch(BASE + ruta, {
@@ -26,11 +37,11 @@ async function api(metodo, ruta, token, body) {
 const login = async (usuario, password) => (await api('POST', '/auth/login', null, { usuario, password })).datos.token;
 
 async function esperar() {
-  for (let i = 0; i < 40; i++) {
+  for (let i = 0; i < 120; i++) { // hasta 30 s: la primera vez carga los datos de ejemplo
     try { if ((await fetch(BASE + '/salud')).ok) return; } catch { /* aún no */ }
     await new Promise((r) => setTimeout(r, 250));
   }
-  fallar('El servidor no arrancó');
+  await fallar('El servidor no arrancó (esperé 30 segundos)');
 }
 
 try {
@@ -125,9 +136,7 @@ try {
   check((await api('GET', '/reportes/dashboard', mes)).status === 403, 'Un mesero no ve reportes del admin');
 
   console.log(`\n${ok} comprobaciones correctas ✅`);
-  srv.kill();
-  fs.rmSync(dataDir, { recursive: true, force: true });
-  process.exit(0);
+  await terminar(0);
 } catch (e) {
-  fallar(e.stack);
+  await fallar(e.comprobacion ? e.message : e.stack);
 }

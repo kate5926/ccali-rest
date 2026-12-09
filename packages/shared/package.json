@@ -1,0 +1,24 @@
+{
+  "name": "@ccali/shared",
+  "version": "1.0.0",
+  "description": "Código común de las apps de CCALI REST: API, sesión, tiempo real, sonidos, componentes, estilos y marca",
+  "type": "module",
+  "private": true,
+  "exports": {
+    "./vite": "./vite.js",
+    "./*": "./src/*"
+  },
+  "dependencies": {
+    "@fontsource/bebas-neue": "^5.3.1",
+    "@fontsource/nunito": "^5.3.1",
+    "@vitejs/plugin-react": "^4.3.4",
+    "qrcode": "^1.5.4",
+    "react-router-dom": "^6.28.1",
+    "socket.io-client": "^4.8.1",
+    "vite": "^5.4.11"
+  },
+  "peerDependencies": {
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1"
+  }
+}

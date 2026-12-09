@@ -46,14 +46,30 @@ app.use((err, _req, res, _next) => {
   res.status(status).json({ error: status >= 500 ? 'Ocurrió un error en el servidor. Intenta de nuevo.' : err.message });
 });
 
-// Frontend compilado (npm run build)
+// Apps compiladas (npm run build): cada una en dist/<app> y servida en su ruta.
+// Todas usan el mismo servidor y puerto. La app de "/" va al final para no tapar a las demás.
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const dist = path.resolve(__dirname, '..', 'dist');
-if (fs.existsSync(dist)) {
-  app.use(express.static(dist, { maxAge: '1h', index: false }));
-  app.get('*', (_req, res) => res.sendFile(path.join(dist, 'index.html')));
-} else {
-  app.get('/', (_req, res) => res.send('API de CCALI REST funcionando. Ejecuta "npm run build" para servir la web, o "npm run dev" para desarrollo.'));
+const RUTAS_APPS = [
+  ['mesero', '/mesero'], ['cocina', '/cocina'], ['delivery', '/delivery'], ['admin', '/admin'],
+  ['cliente', '/'],
+  ['web-actual', '/'], // temporal: solo si todavía no existe la app cliente
+];
+const servidas = new Set();
+for (const [nombre, ruta] of RUTAS_APPS) {
+  const dir = path.join(dist, nombre);
+  if (servidas.has(ruta) || !fs.existsSync(path.join(dir, 'index.html'))) continue;
+  servidas.add(ruta);
+  const indice = (_req, res) => res.sendFile(path.join(dir, 'index.html'));
+  // Los archivos con huella (assets/*) se guardan en caché mucho tiempo; el index.html, no.
+  app.use(ruta, express.static(dir, {
+    index: false,
+    setHeaders: (res, archivo) => res.setHeader('Cache-Control', archivo.includes(`${path.sep}assets${path.sep}`) ? 'public, max-age=31536000, immutable' : 'no-cache'),
+  }));
+  app.get(ruta === '/' ? '*' : [ruta, `${ruta}/*`], indice);
+}
+if (!servidas.size) {
+  app.get('/', (_req, res) => res.send('API de CCALI REST funcionando. Ejecuta "npm run build" para servir las apps, o "npm run dev" para desarrollo.'));
 }
 
 const server = http.createServer(app);

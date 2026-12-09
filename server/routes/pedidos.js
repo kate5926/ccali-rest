@@ -46,6 +46,29 @@ r.get('/mios', requiere('cliente'), h(async (req, res) => {
   res.json(cargarPedidos('p.cliente_id = ?', [req.usuario.id]).slice(0, 30));
 }));
 
+// Entregas del día del repartidor y lo cobrado por método de pago (para cuadrar con caja).
+// El admin ve las de todos los repartidores.
+r.get('/mis-entregas', requiere('delivery', 'admin'), h(async (req, res) => {
+  const fecha = /^d{4}-d{2}-d{2}$/.test(req.query.fecha || '') ? req.query.fecha : hoy();
+  const cond = ["p.tipo = 'delivery'", "p.estado = 'cerrado'", 'date(p.cerrado_en) = ?'];
+  const params = [fecha];
+  if (req.usuario.rol === 'delivery') { cond.push('p.repartidor_id = ?'); params.push(req.usuario.id); }
+  const entregas = cargarPedidos(cond.join(' AND '), params);
+  const porMetodo = {};
+  for (const p of entregas) {
+    const m = (porMetodo[p.metodo_pago] ||= { metodo: p.metodo_pago, cantidad: 0, total: 0 });
+    m.cantidad++;
+    m.total = Math.round((m.total + p.total) * 100) / 100;
+  }
+  res.json({
+    fecha,
+    entregas,
+    cantidad: entregas.length,
+    total: Math.round(entregas.reduce((t, p) => t + p.total, 0) * 100) / 100,
+    porMetodo: Object.values(porMetodo).sort((a, b) => b.total - a.total),
+  });
+}));
+
 r.get('/:id', requiere(), h(async (req, res) => {
   const p = obtener(req.params.id);
   if (!puedeVer(req.usuario, p)) throw new HttpError(403, 'No puedes ver este pedido');
@@ -177,7 +200,11 @@ r.post('/:id/tomar', requiere('delivery', 'admin'), h(async (req, res) => {
     throw new HttpError(409, `Ya lo tomó ${p.repartidor_nombre}`);
   if (p.estado !== 'listo') throw new HttpError(409, 'El pedido aún está en cocina');
   const repartidor = req.usuario.rol === 'admin' && req.body.repartidor_id ? req.body.repartidor_id : req.usuario.id;
-  db.prepare("UPDATE pedidos SET repartidor_id = ?, estado = 'en_camino', actualizado = ? WHERE id = ?").run(repartidor, ahora(), p.id);
+  // Una sola operación condicionada: si otro repartidor lo tomó un instante antes, no cambia nada
+  const cambio = db.prepare(
+    "UPDATE pedidos SET repartidor_id = ?, estado = 'en_camino', actualizado = ? WHERE id = ? AND estado = 'listo' AND (repartidor_id IS NULL OR repartidor_id = ? OR ? = 'admin')"
+  ).run(repartidor, ahora(), p.id, req.usuario.id, req.usuario.rol);
+  if (!cambio.changes) throw new HttpError(409, 'Otro repartidor acaba de tomar este pedido');
   res.json(notificarPedido(p.id));
 }));
 

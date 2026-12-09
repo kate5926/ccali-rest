@@ -114,7 +114,7 @@ export default function Admin() {
           <div className="sep">Pantallas</div>
           <a href="/mesero/" target="_blank" rel="noreferrer">📱 App mesero ↗</a>
           <a href="/cocina/" target="_blank" rel="noreferrer">👨‍🍳 Pantalla cocina ↗</a>
-          <a href="/delivery" target="_blank" rel="noreferrer">🛵 App delivery ↗</a>
+          <a href="/delivery/" target="_blank" rel="noreferrer">🛵 App delivery ↗</a>
           <a href="/carta" target="_blank" rel="noreferrer">📖 Carta pública ↗</a>
         </nav>
       </aside>

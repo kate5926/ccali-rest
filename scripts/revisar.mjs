@@ -61,7 +61,13 @@ const PANTALLAS = [
   ['cocina-sin-sesion', '/cocina/', null, TABLET],
   ['cocina-otro-rol', '/cocina/', 'mesero', TABLET],
   ['cocina-admin', '/cocina/', 'admin', TABLET, empezarCocina],
-  ['delivery', '/delivery', 'delivery', CELULAR],
+  ['delivery-recoger', '/delivery/', 'delivery', CELULAR],
+  ['delivery-en-camino', '/delivery/', 'delivery', CELULAR, tocar(/En camino/)],
+  ['delivery-entregar', '/delivery/', 'delivery', CELULAR, luego(tocar(/En camino/), tocar(/Entregado y cobrado/), tocar(/Efectivo/))],
+  ['delivery-hoy', '/delivery/', 'delivery', CELULAR, tocar(/Hoy/)],
+  ['delivery-asistencia', '/delivery/', 'delivery', CELULAR, tocar(/Asistencia/)],
+  ['delivery-sin-sesion', '/delivery/', null, CELULAR],
+  ['delivery-otro-rol', '/delivery/', 'cliente', CELULAR],
   ['cliente', '/cliente', 'cliente', CELULAR],
   ['admin-panel', '/admin', 'admin', LAPTOP],
   ...['pedidos', 'mesas', 'reservas', 'carta', 'logistica', 'finanzas', 'promociones', 'fidelizacion', 'encuestas', 'asistencia', 'usuarios', 'config']
@@ -114,6 +120,13 @@ async function prepararDatos(sesiones) {
   const p3 = await api('POST', '/pedidos', 'cliente', { tipo: 'delivery', direccion: 'Calle Mercaderes 120, Cercado', referencia: 'Frente a la farmacia', items: [{ producto_id: id('Pollo a la Plancha'), cantidad: 2, notas: 'picante aparte' }] });
   await api('PATCH', `/pedidos/${p3.id}/cocina`, 'cocinero', { accion: 'listo' });
   await api('POST', '/pedidos', 'mesero', { tipo: 'recojo', cliente_nombre: 'Rosa', cliente_telefono: '987654321', items: [{ producto_id: id('Extrema'), cantidad: 1 }] });
+  // Delivery: uno en camino y otro entregado hoy (para "En camino" e historial)
+  for (const [dir, entregar] of [['Av. Ejército 710, Yanahuara', false], ['Calle Santa Catalina 210', true]]) {
+    const d = await api('POST', '/pedidos', 'cliente', { tipo: 'delivery', direccion: dir, items: [{ producto_id: id('Extrema'), cantidad: 1 }] });
+    await api('PATCH', `/pedidos/${d.id}/cocina`, 'cocinero', { accion: 'listo' });
+    await api('POST', `/pedidos/${d.id}/tomar`, 'delivery');
+    if (entregar) await api('POST', `/pedidos/${d.id}/cobrar`, 'delivery', { metodo_pago: 'efectivo' });
+  }
   // Mesa 2 solo con bebidas: queda "lista" (verde) para cobrar. Mesa 5 llama al mesero.
   await api('POST', '/pedidos', 'mesero', { tipo: 'mesa', mesa_id: mesa(2), items: [{ producto_id: id('Agua'), cantidad: 3 }] });
   await fetch(`${BASE}/api/publico/mesas/5/llamar`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ motivo: 'Pedir la cuenta' }) });

@@ -129,6 +129,29 @@ try {
   r = await api('POST', `/pedidos/${did}/cobrar`, del, { metodo_pago: 'efectivo' });
   check(r.datos.estado === 'cerrado', 'Repartidor entrega y cobra');
 
+  // Delivery: dos repartidores, uno solo toma el pedido; historial del día por método
+  {
+    let r = await api('POST', '/usuarios', adm, { nombre: 'Luis Repartidor', usuario: 'delivery2', rol: 'delivery', password: 'delivery456' });
+    check(r.status === 201, 'Admin crea un segundo repartidor');
+    const del2 = await login('delivery2', 'delivery456');
+    r = await api('POST', '/pedidos', cli, { tipo: 'delivery', direccion: 'Calle Jerusalén 300', items: [{ producto_id: criollo.id, cantidad: 1 }] });
+    const pd = r.datos.id;
+    check((await api('POST', `/pedidos/${pd}/tomar`, del)).status === 409, 'No se puede tomar un pedido que sigue en cocina');
+    await api('PATCH', `/pedidos/${pd}/cocina`, coc, { accion: 'listo' });
+    const [t1, t2] = await Promise.all([api('POST', `/pedidos/${pd}/tomar`, del), api('POST', `/pedidos/${pd}/tomar`, del2)]);
+    check([t1.status, t2.status].sort().join() === '200,409', 'Dos repartidores a la vez: solo uno toma el pedido');
+    const [gana, pierde] = t1.status === 200 ? [del, del2] : [del2, del];
+    check((await api('POST', `/pedidos/${pd}/cobrar`, pierde, { metodo_pago: 'yape' })).status === 403, 'Otro repartidor no puede cobrar un pedido ajeno');
+    r = await api('POST', `/pedidos/${pd}/cobrar`, gana, { metodo_pago: 'yape' });
+    check(r.datos.estado === 'cerrado' && r.datos.puntos_ganados > 0, 'El repartidor entrega y cobra con Yape (el cliente gana puntos)');
+    const hist = (await api('GET', '/pedidos/mis-entregas', gana)).datos;
+    const yape = hist.porMetodo.find((m) => m.metodo === 'yape');
+    check(hist.entregas.some((p) => p.id === pd) && yape?.total >= r.datos.total, `Historial del día: ${hist.cantidad} entrega(s), S/ ${hist.total}`);
+    check((await api('GET', '/pedidos/mis-entregas', mes)).status === 403, 'Un mesero no ve el historial de entregas');
+    const mesaPed = (await api('GET', '/pedidos/activos', adm)).datos.find((p) => p.tipo === 'mesa');
+    if (mesaPed) check((await api('POST', `/pedidos/${mesaPed.id}/tomar`, del)).status === 409, 'Un repartidor no toma pedidos de mesa');
+  }
+
   // Reserva con platos
   const manana = new Date(Date.now() + 86400000).toISOString().slice(0, 10);
   r = await api('POST', '/reservas', cli, { fecha: manana, hora: '13:00', personas: 3, tipo: 'platos', items: [{ producto_id: criollo.id, cantidad: 3 }] });
